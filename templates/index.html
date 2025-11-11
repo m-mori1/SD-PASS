@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 900px) {
+    .dashboard-grid { grid-template-columns: 1fr; }
+  }
+  .dashboard-card {
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .dashboard-card h2 {
+    font-size: 18px;
+    color: #0b4f84;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .dashboard-card p {
+    color: #4b5563;
+    font-size: 14px;
+    margin: 0;
+  }
+  .dashboard-card .actions {
+    margin-top: 16px;
+    display: flex;
+    justify-content: flex-end;
+  }
+</style>
+
+<div class="space-y-6">
+  <div>
+    <h1 style="margin:0 0 12px 0; font-size:24px; font-weight:600; color:#0b4f84;">ダッシュボード</h1>
+    <p class="hint">よく利用するメニューに素早くアクセスできます。</p>
+  </div>
+
+  <div class="dashboard-grid">
+    <section class="dashboard-card">
+      <div>
+        <h2>申請一覧</h2>
+        <p>最新の申請状況の確認や、CSV エクスポートができます。</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="{{ url_for('applications.list_applications') }}">開く</a>
+      </div>
+    </section>
+
+    <section class="dashboard-card">
+      <div>
+        <h2>承認待ち一覧</h2>
+        <p>担当者別に絞り込み、承認待ち案件を確認できます。</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
+      </div>
+    </section>
+
+    <section class="dashboard-card">
+      <div>
+        <h2>ショートカット</h2>
+        <p>
+          <a href="{{ url_for('applications.new_application') }}">新規申請</a> /
+          <a href="{{ url_for('masters.projects') }}">プロジェクトマスタ</a> /
+          <a href="{{ url_for('masters.departments') }}">部門マスタ</a> /
+          <a href="{{ url_for('masters.system_owners') }}">システム担当者</a>
+        </p>
+      </div>
+    </section>
+
+    <section class="dashboard-card">
+      <div>
+        <h2>監査メニュー</h2>
+        <p>年度で絞り込んだ承認完了一覧を参照し、CSV を作成できます。</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="{{ url_for('completed.completed_list') }}">承認完了一覧へ</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

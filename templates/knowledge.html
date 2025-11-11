@@ -1,0 +1,38 @@
+﻿{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">ナレッジ</h1>
+<div class="card">
+  <h2>ナレッジ共有</h2>
+  <p>システム開発プロセス承認に関する最新情報は社内ポータルの Loop ページにまとめています。</p>
+  <p>
+    <a href="https://loop.example.com/teams/knowledge" target="_blank" rel="noopener" class="btn">
+      🔗 Loop ナレッジページを開く
+    </a>
+  </p>
+  <p class="hint">※ Loop は別タブで開きます。</p>
+</div>
+
+<div class="card">
+  <h2>お知らせ</h2>
+  <ul class="notice-list">
+    <li>2025/09/01: 新規申請画面に警告メッセージを追加しました。</li>
+    <li>2025/08/25: プロジェクトマスタでリリース日入力欄を追加しました。</li>
+    <li>2025/08/10: 申請詳細画面で承認履歴が参照できるようになりました。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>FAQ</h2>
+  <dl class="faq-list">
+    <dt>Q. 申請を誤って登録した場合はどうすれば良いですか？</dt>
+    <dd>A. 承認前であれば差戻しし、再度申請を行ってください。</dd>
+
+    <dt>Q. リリース日を修正するときに理由入力が必須なのはなぜですか？</dt>
+    <dd>A. 監査証跡として残す必要があるためです。</dd>
+
+    <dt>Q. 監査法人に提出する資料はどこから出力できますか？</dt>
+    <dd>A. トップ画面の「承認完了一覧」から CSV を出力してご利用ください。</dd>
+  </dl>
+</div>
+{% endblock %}
