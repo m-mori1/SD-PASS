@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">承認完了一覧</h1>
+<form method="get" class="card" style="margin-bottom:18px;">
+  <div class="grid" style="align-items:flex-end;">
+    <div>
+      <label>会計年度</label>
+      <select name="fiscal_year">
+        <option value="">すべて</option>
+        {% for fy in fiscal_years %}
+          <option value="{{ fy }}" {% if selected_fiscal_year == fy %}selected{% endif %}>{{ fy }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="text-align:right;">
+      <button type="submit" class="btn secondary">絞り込む</button>
+      <a href="{{ url_for('completed.completed_list') }}" class="btn secondary" style="margin-left:8px;">クリア</a>
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <table class="table-nowrap">
+    <thead>
+      <tr>
+        <th class="col-id">申請ID</th>
+        <th class="col-doc">ドキュメント名</th>
+        <th class="col-project">プロジェクト</th>
+        <th class="col-type">申請種別</th>
+        <th class="col-applicant">申請者</th>
+        <th class="col-date">申請日</th>
+        <th class="col-status">状態</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if applications %}
+        {% for app in applications %}
+          <tr>
+            <td class="col-id"><a href="{{ url_for('applications.application_detail') }}?id={{ app.request_id }}">{{ app.request_id }}</a></td>
+            <td class="col-doc td-truncate" title="{{ app.doc_name }}">{{ app.doc_name }}</td>
+            <td class="col-project td-truncate" title="{{ app.project.code if app.project else '' }}">{{ app.project.code if app.project else '' }}</td>
+            <td class="col-type td-truncate" title="{{ app.app_type }}">{{ app.app_type }}</td>
+            <td class="col-applicant td-truncate" title="{{ app.applicant }}">{{ app.applicant }}</td>
+            <td class="col-date cell-nowrap">{{ app.request_date.strftime('%Y-%m-%d') if app.request_date else '' }}</td>
+            <td class="col-status">{{ app.status }}</td>
+          </tr>
+        {% endfor %}
+      {% else %}
+        <tr><td colspan="7" style="text-align:center; padding:14px; color:#6b7280;">承認済みの申請はありません。</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクトマスタ</h1>
+<p id="projectsFeedback" class="hint">部門マスタ・システム担当者マスタで登録した情報を利用してプロジェクトを管理します。</p>
+
+<div class="card">
+  <form id="createProjectForm" class="project-form-grid">
+    <div>
+      <label for="createFiscalYear">年度</label>
+      <select id="createFiscalYear" required>
+        <option value="">選択してください</option>
+        <option value="2026年12月期">2026年12月期</option>
+        <option value="2027年12月期">2027年12月期</option>
+        <option value="2028年12月期">2028年12月期</option>
+      </select>
+    </div>
+    <div>
+      <label for="createDevType">開発区分</label>
+      <select id="createDevType" required>
+        <option value="">選択してください</option>
+        <option value="開発">開発</option>
+        <option value="保守">保守</option>
+        <option value="内製">内製</option>
+      </select>
+    </div>
+    <div>
+      <label for="createProjectName">プロジェクト名</label>
+      <input id="createProjectName" type="text" placeholder="例: 顧客ポータル刷新" required>
+    </div>
+    <div>
+      <label for="createDescription">概要</label>
+      <textarea id="createDescription" rows="3" placeholder="機能概要や背景を入力してください。"></textarea>
+    </div>
+    <div>
+      <label for="createSystemOwner">システム担当者</label>
+      <select id="createSystemOwner">
+        <option value="">未選択</option>
+      </select>
+    </div>
+    <div>
+      <label for="createReleaseDate">リリース日</label>
+      <input id="createReleaseDate" type="date" required>
+    </div>
+    <div class="full-row">
+      <label for="createDepartments">利用部門（複数選択可）</label>
+      <select id="createDepartments" multiple size="5" required></select>
+      <div class="help">Ctrl / Shift キーで複数の部門を選択できます。</div>
+    </div>
+    <div class="project-actions">
+      <button type="submit" class="btn">プロジェクト登録</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <table class="table-nowrap" id="projectsTable">
+    <thead>
+      <tr>
+        <th>コード</th>
+        <th>年度</th>
+        <th>開発区分</th>
+        <th>名称</th>
+        <th>システム担当者</th>
+        <th>利用部門</th>
+        <th>作成日</th>
+        <th>リリース日</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const projectsApi = "{{ url_for('masters.api_list_projects') }}";
+const createProjectApi = "{{ url_for('masters.api_create_project') }}";
+const departmentsApi = "{{ url_for('masters.api_list_departments') }}";
+const ownersApi = "{{ url_for('masters.api_list_system_owners') }}";
+
+const feedback = document.getElementById('projectsFeedback');
+const form = document.getElementById('createProjectForm');
+const departmentsSelect = document.getElementById('createDepartments');
+const ownerSelect = document.getElementById('createSystemOwner');
+const tableBody = document.querySelector('#projectsTable tbody');
+
+let departments = [];
+let owners = [];
+
+const setFeedback = (message, isError = false) => {
+  feedback.textContent = message;
+  feedback.style.color = isError ? '#dc2626' : '#6b7280';
+};
+
+const departmentLabel = (dept) => {
+  if (!dept) return '';
+  return dept.name ? `${dept.code} ${dept.name}` : dept.code;
+};
+
+const departmentName = (dept) => {
+  if (!dept) return '';
+  return dept.name || dept.code || '';
+};
+
+const ownerLabel = (project) => {
+  if (project.systemOwner) {
+    const id = project.systemOwner.entraId || '';
+    const name = project.systemOwner.name || '';
+    return `${id} ${name}`.trim();
+  }
+  return project.owner || '';
+};
+
+const populateDepartmentSelect = () => {
+  if (!departments.length) {
+    departmentsSelect.innerHTML = '<option value="">登録されている部門がありません</option>';
+    departmentsSelect.disabled = true;
+    return;
+  }
+  departmentsSelect.disabled = false;
+  departmentsSelect.innerHTML = departments
+    .map((dept) => `<option value="${dept.code}">${departmentLabel(dept)}</option>`)
+    .join('');
+};
+
+const populateOwnerSelect = () => {
+  ownerSelect.innerHTML = ['<option value="">未選択</option>']
+    .concat(owners.map((owner) => `<option value="${owner.id}">${owner.entraId} ${owner.name}</option>`))
+    .join('');
+};
+
+const renderProjects = (projects) => {
+  tableBody.innerHTML = '';
+  if (!projects.length) {
+    const row = document.createElement('tr');
+    row.innerHTML = '<td colspan="8" style="text-align:center; color:#6b7280;">登録済みのプロジェクトはありません。</td>';
+    tableBody.appendChild(row);
+    return;
+  }
+
+  projects.forEach((project) => {
+    const departmentsText = (project.departments || [])
+      .map((dept) => departmentName(dept))
+      .filter(Boolean)
+      .join(' / ');
+
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td><a href="{{ url_for('masters.project_detail') }}?code=${encodeURIComponent(project.code)}">${project.code}</a></td>
+      <td>${project.fiscalYear || ''}</td>
+      <td>${project.devType || ''}</td>
+      <td class="td-truncate" title="${project.name || ''}">${project.name || ''}</td>
+      <td class="td-truncate" title="${ownerLabel(project)}">${ownerLabel(project)}</td>
+      <td class="td-truncate" title="${departmentsText}">${departmentsText}</td>
+      <td>${project.createdOn || ''}</td>
+      <td>${project.releaseDate || ''}</td>`;
+    tableBody.appendChild(row);
+  });
+};
+
+const loadProjects = async () => {
+  const list = await fetchJson(projectsApi);
+  renderProjects(list || []);
+  setFeedback('プロジェクトの登録をしてください。');
+};
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const fiscalYear = document.getElementById('createFiscalYear').value.trim();
+  const devType = document.getElementById('createDevType').value;
+  const name = document.getElementById('createProjectName').value.trim();
+  const releaseDate = document.getElementById('createReleaseDate').value;
+  const description = document.getElementById('createDescription').value.trim();
+  const systemOwnerId = ownerSelect.value ? Number(ownerSelect.value) : null;
+  const departmentCodes = Array.from(departmentsSelect.selectedOptions).map((opt) => opt.value);
+
+  if (!fiscalYear || !devType || !name || !releaseDate || departmentCodes.length === 0) {
+    setFeedback('年度・開発区分・名称・リリース日・利用部門は必須です。', true);
+    return;
+  }
+
+  try {
+    await fetchJson(createProjectApi, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fiscalYear,
+        devType,
+        name,
+        description,
+        releaseDate,
+        createdOn: new Date().toISOString().split('T')[0],
+        departmentCodes,
+        systemOwnerId,
+      }),
+    });
+    form.reset();
+    Array.from(departmentsSelect.options).forEach((option) => { option.selected = false; });
+    await loadProjects();
+    setFeedback('プロジェクトを登録しました。');
+  } catch (error) {
+    setFeedback(error.message, true);
+  }
+});
+
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const [deptList, ownerList] = await Promise.all([
+      fetchJson(departmentsApi),
+      fetchJson(ownersApi),
+    ]);
+    departments = deptList || [];
+    owners = ownerList || [];
+    populateDepartmentSelect();
+    populateOwnerSelect();
+    await loadProjects();
+  } catch (error) {
+    setFeedback(error.message, true);
+  }
+});
+</script>
+{% endblock %}

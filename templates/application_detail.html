@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">申請詳細</h1>
+<p class="hint">申請内容と承認履歴を表示します。</p>
+
+<div class="card detail-card">
+  <div class="detail-grid">
+    <div>
+      <label>申請ID</label>
+      <input type="text" value="{{ application.request_id }}" readonly>
+    </div>
+    <div>
+      <label>ステータス</label>
+      <input type="text" value="{{ application.status }}" readonly>
+    </div>
+    <div>
+      <label>ドキュメント名</label>
+      <input type="text" value="{{ application.doc_name }}" readonly>
+    </div>
+    <div>
+      <label>プロジェクト</label>
+      <input type="text" value="{{ application.project.code if application.project else '' }}" readonly>
+    </div>
+    <div>
+      <label>申請種別</label>
+      <input type="text" value="{{ application.app_type }}" readonly>
+    </div>
+    <div>
+      <label>申請者</label>
+      <input type="text" value="{{ application.applicant }}" readonly>
+    </div>
+    <div>
+      <label>申請日</label>
+      <input type="text" value="{{ application.request_date.strftime('%Y-%m-%d') if application.request_date else '' }}" readonly>
+    </div>
+    <div>
+      <label>次承認者</label>
+      <input type="text" value="{{ application.next_approver or '' }}" readonly>
+    </div>
+    <div class="detail-span">
+      <label>備考</label>
+      <textarea rows="3" readonly>{{ application.description or '' }}</textarea>
+    </div>
+    <div>
+      <label>添付ファイル名</label>
+      <input type="text" value="{{ application.attachment or '' }}" readonly>
+    </div>
+  </div>
+</div>
+
+{% if application.project %}
+<div class="card detail-card">
+  <h2 style="margin:0 0 10px 0; font-size:18px; color:#0b4f84;">プロジェクト情報</h2>
+  <div class="detail-grid">
+    <div>
+      <label>名称</label>
+      <input type="text" value="{{ application.project.name }}" readonly>
+    </div>
+    <div>
+      <label>開発区分</label>
+      <input type="text" value="{{ application.project.dev_type }}" readonly>
+    </div>
+    <div>
+      <label>年度</label>
+      <input type="text" value="{{ application.project.fiscal_year }}" readonly>
+    </div>
+    <div>
+      <label>リリース日</label>
+      <input type="text" value="{{ application.project.release_date.strftime('%Y-%m-%d') if application.project.release_date else '' }}" readonly>
+    </div>
+    <div>
+      <label>システム担当者</label>
+      <input type="text" value="{{ application.project.system_owner.name if application.project.system_owner else application.project.owner or '' }}" readonly>
+    </div>
+    <div class="detail-span">
+      <label>利用部門</label>
+      {% set ns = namespace(labels=[]) %}
+      {% for dept in application.project.departments %}
+        {% set _ = ns.labels.append(dept.code ~ ' ' ~ dept.name) %}
+      {% endfor %}
+      <textarea rows="2" readonly>{{ ns.labels | join(' / ') }}</textarea>
+    </div>
+    <div class="detail-span">
+      <label>概要</label>
+      <textarea rows="4" readonly>{{ application.project.description or '' }}</textarea>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card detail-card">
+  <div class="actions" style="justify-content: space-between; margin-bottom: 8px;">
+    <h2 style="margin:0; font-size:18px; color:#0b4f84;">承認履歴</h2>
+    <button id="auditCsvBtn" class="btn secondary">CSV 出力</button>
+  </div>
+  <table id="auditTable" class="table-nowrap">
+    <thead>
+      <tr>
+        <th style="width:180px;">日時</th>
+        <th style="width:150px;">アクション</th>
+        <th style="width:150px;">実施者</th>
+        <th>メモ</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if application.audit_events %}
+        {% for event in application.audit_events %}
+          <tr>
+            <td>{{ event.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td>{{ event.action }}</td>
+            <td>{{ event.actor or '' }}</td>
+            <td class="td-truncate" title="{{ event.note or '' }}">{{ event.note or '' }}</td>
+          </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="4" style="text-align:center; padding:12px; color:#6b7280;">承認履歴はまだありません。</td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("auditCsvBtn").addEventListener("click", () => {
+    exportTableToCSV("#auditTable", "application_audit.csv");
+  });
+</script>
+{% endblock %}

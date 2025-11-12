@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト詳細</h1>
+<p id="projectDetailFeedback" class="hint">登録されたプロジェクト情報を表示します。</p>
+
+<div class="card detail-card">
+  <div class="detail-grid">
+    <div>
+      <label>コード</label>
+      <input id="fieldCode" type="text" readonly>
+    </div>
+    <div>
+      <label>年度</label>
+      <input id="fieldFiscalYear" type="text" readonly>
+    </div>
+    <div>
+      <label>開発区分</label>
+      <input id="fieldDevType" type="text" readonly>
+    </div>
+    <div>
+      <label>名称</label>
+      <input id="fieldName" type="text" readonly>
+    </div>
+    <div>
+      <label>システム担当者</label>
+      <input id="fieldOwner" type="text" readonly>
+    </div>
+    <div>
+      <label>作成日</label>
+      <input id="fieldCreatedOn" type="text" readonly>
+    </div>
+    <div>
+      <label>リリース日</label>
+      <input id="fieldReleaseDate" type="text" readonly>
+    </div>
+    <div class="detail-span">
+      <label>利用部門</label>
+      <textarea id="fieldDepartments" rows="2" readonly></textarea>
+    </div>
+    <div class="detail-span">
+      <label>概要</label>
+      <textarea id="fieldDescription" rows="4" readonly></textarea>
+    </div>
+  </div>
+  <div class="actions" style="justify-content:flex-end; margin-top:14px;">
+    <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">編集ページを開く</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const params = new URLSearchParams(window.location.search);
+const projectCode = params.get('code');
+const feedback = document.getElementById('projectDetailFeedback');
+
+const detailApiTemplate = "{{ url_for('masters.api_get_project', code='__CODE__') }}";
+
+const setFeedback = (message, isError = false) => {
+  feedback.textContent = message;
+  feedback.style.color = isError ? '#dc2626' : '#6b7280';
+};
+
+const formatDepartments = (departments) => {
+  if (!departments || !departments.length) return '';
+  return departments.map((dept) => (dept.name ? `${dept.code} ${dept.name}` : dept.code)).join(' / ');
+};
+
+const populate = (project) => {
+  document.getElementById('fieldCode').value = project.code;
+  document.getElementById('fieldFiscalYear').value = project.fiscalYear || '';
+  document.getElementById('fieldDevType').value = project.devType || '';
+  document.getElementById('fieldName').value = project.name || '';
+  const owner = project.systemOwner ? `${project.systemOwner.entraId || ''} ${project.systemOwner.name || ''}`.trim() : (project.owner || '');
+  document.getElementById('fieldOwner').value = owner;
+  document.getElementById('fieldCreatedOn').value = project.createdOn || '';
+  document.getElementById('fieldReleaseDate').value = project.releaseDate || '';
+  document.getElementById('fieldDepartments').value = formatDepartments(project.departments);
+  document.getElementById('fieldDescription').value = project.description || '';
+};
+
+const loadProject = async () => {
+  if (!projectCode) {
+    alert('プロジェクトコードが指定されていません。');
+    window.location.href = "{{ url_for('masters.projects') }}";
+    return;
+  }
+  const detailApi = detailApiTemplate.replace('__CODE__', encodeURIComponent(projectCode));
+  try {
+    const project = await fetchJson(detailApi);
+    populate(project);
+    setFeedback('プロジェクト情報を表示しています。');
+  } catch (error) {
+    setFeedback(error.message || 'プロジェクト情報の取得に失敗しました。', true);
+  }
+};
+
+document.addEventListener('DOMContentLoaded', loadProject);
+</script>
+{% endblock %}

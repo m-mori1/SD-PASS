@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>組織マスタ - システム開発プロセス承認システム</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <img src="{{ url_for('static', filename='logo-sdpas.svg') }}" alt="SDPAS" class="brand-logo">
+</header>
+<nav>
+  <a href="{{ url_for('core.home') }}">ホーム</a>
+</nav>
+<main>
+  <h2>組織マスタ</h2>
+
+  <div class="card">
+    <div class="row">
+      <input id="deptCode" placeholder="部門コード (例: D001)">
+      <input id="deptName" placeholder="部門名 (例: 開発部)">
+      <input id="orgName" placeholder="所属組織名 (例: 開発本部)">
+      <button id="addBtn" class="btn">追加</button>
+    </div>
+    <div class="help">GM / DM 情報は共通マスタで管理されます。必要に応じて common.js の初期データを調整してください。</div>
+  </div>
+
+  <div class="card">
+    <table id="tbl">
+      <thead>
+        <tr>
+          <th>部門コード</th>
+          <th>部門名</th>
+          <th>所属組織</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="{{ url_for('static', filename='common.js') }}"></script>
+<script>
+  const KEY = 'org_master';
+  const $ = (selector) => document.querySelector(selector);
+  const tbody = $('#tbl tbody');
+
+  function load() {
+    return LS.get(KEY);
+  }
+
+  function save(list) {
+    LS.set(KEY, list);
+  }
+
+  function render() {
+    tbody.innerHTML = '';
+    load().forEach((dept, index) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input value="${dept.code}" data-index="${index}" data-field="code"></td>
+        <td><input value="${dept.name}" data-index="${index}" data-field="name"></td>
+        <td><input value="${dept.org || ''}" data-index="${index}" data-field="org"></td>
+        <td><button class="btn danger" data-delete="${index}">削除</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  $('#addBtn').addEventListener('click', () => {
+    const code = $('#deptCode').value.trim();
+    const name = $('#deptName').value.trim();
+    const org = $('#orgName').value.trim();
+
+    if (!code || !name) {
+      alert('部門コードと部門名は必須です。');
+      return;
+    }
+    const list = load();
+    if (list.some((item) => item.code === code)) {
+      alert('同じ部門コードが既に登録されています。');
+      return;
+    }
+    list.push({ code, name, org });
+    save(list);
+    $('#deptCode').value = '';
+    $('#deptName').value = '';
+    $('#orgName').value = '';
+    render();
+    alert('部門を登録しました。');
+  });
+
+  tbody.addEventListener('change', (event) => {
+    const index = event.target.dataset.index;
+    const field = event.target.dataset.field;
+    if (index == null || !field) return;
+    const list = load();
+    list[index][field] = event.target.value;
+    save(list);
+  });
+
+  tbody.addEventListener('click', (event) => {
+    if (event.target.dataset.delete != null) {
+      const list = load();
+      list.splice(Number(event.target.dataset.delete), 1);
+      save(list);
+      render();
+    }
+  });
+
+  (function init() {
+    seedIfEmpty();
+    render();
+  })();
+</script>
+</body>
+</html>

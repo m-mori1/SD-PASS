@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">部門マスタ（参照のみ）</h1>
+<p class="hint">編集はアカウントマネジメントシステムから行ってください。</p>
+
+{% if error_message %}
+<div class="card" style="border-left:4px solid #dc2626; color:#dc2626;">
+  外部部門マスタの取得に失敗しました: {{ error_message }}
+</div>
+{% endif %}
+
+<div class="card">
+  <table class="table-nowrap">
+    <thead>
+      <tr>
+        <th style="width:140px;">部門コード</th>
+        <th style="width:220px;">部門名</th>
+        <th style="width:180px;">グループ長（Grp）</th>
+        <th style="width:180px;">部門長（Div）</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if departments %}
+        {% for dept in departments %}
+          <tr>
+            <td class="cell-nowrap">{{ dept.code }}</td>
+            <td class="td-truncate-narrow" title="{{ dept.name }}">{{ dept.name }}</td>
+            <td class="td-truncate" title="{{ dept.group_manager }}">{{ dept.group_manager }}</td>
+            <td class="td-truncate" title="{{ dept.div_manager }}">{{ dept.div_manager }}</td>
+          </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="4" style="text-align:center; padding:14px; color:#6b7280;">表示できる部門がありません。</td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

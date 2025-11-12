@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト編集</h1>
+<p id="projectEditFeedback" class="hint">プロジェクト情報を更新します。関連申請がある場合は削除できません。</p>
+
+<div class="card">
+  <div class="project-edit-grid">
+    <div>
+      <label>プロジェクトコード</label>
+      <input id="fieldCode" type="text" readonly>
+    </div>
+    <div>
+      <label>年度</label>
+      <input id="fieldFiscalYear" type="text" readonly>
+    </div>
+    <div>
+      <label>開発区分</label>
+      <input id="fieldDevType" type="text" readonly>
+    </div>
+    <div>
+      <label for="fieldName">名称</label>
+      <input id="fieldName" type="text">
+    </div>
+    <div>
+      <label for="fieldReleaseDate">リリース日</label>
+      <input id="fieldReleaseDate" type="date">
+    </div>
+    <div>
+      <label for="fieldOwner">システム担当者</label>
+      <select id="fieldOwner">
+        <option value="">未選択</option>
+      </select>
+    </div>
+    <div>
+      <label for="fieldDepartments">利用部門（複数選択可）</label>
+      <select id="fieldDepartments" multiple size="6"></select>
+    </div>
+    <div class="project-span">
+      <label for="fieldDescription">概要</label>
+      <textarea id="fieldDescription" rows="4"></textarea>
+    </div>
+  </div>
+  <div class="actions" style="justify-content:space-between; margin-top:14px;">
+    <button class="btn danger" id="deleteProject">削除</button>
+    <button class="btn" id="saveProject">保存</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const params = new URLSearchParams(window.location.search);
+const projectCode = params.get("code");
+const feedback = document.getElementById("projectEditFeedback");
+
+const projectApiTemplate = "{{ url_for('masters.api_get_project', code='__CODE__') }}";
+const updateApiTemplate = "{{ url_for('masters.api_update_project', code='__CODE__') }}";
+const deleteApiTemplate = "{{ url_for('masters.api_delete_project', code='__CODE__') }}";
+const departmentsApi = "{{ url_for('masters.api_list_departments') }}";
+const ownersApi = "{{ url_for('masters.api_list_system_owners') }}";
+
+const ownerSelect = document.getElementById("fieldOwner");
+const departmentsSelect = document.getElementById("fieldDepartments");
+
+let departments = [];
+let owners = [];
+
+const setFeedback = (message, isError = false) => {
+  feedback.textContent = message;
+  feedback.style.color = isError ? "#dc2626" : "#6b7280";
+};
+
+const departmentLabel = (dept) => {
+  if (!dept) return "";
+  return dept.name ? `${dept.code} ${dept.name}` : dept.code;
+};
+
+const populateMasterSelects = () => {
+  ownerSelect.innerHTML = ['<option value="">未選択</option>']
+    .concat(owners.map((owner) => `<option value="${owner.id}">${owner.entraId} ${owner.name}</option>`))
+    .join("");
+
+  departmentsSelect.innerHTML = departments
+    .map((dept) => `<option value="${dept.code}">${departmentLabel(dept)}</option>`)
+    .join("");
+};
+
+const populateForm = (project) => {
+  document.getElementById("fieldCode").value = project.code;
+  document.getElementById("fieldFiscalYear").value = project.fiscalYear || "";
+  document.getElementById("fieldDevType").value = project.devType || "";
+  document.getElementById("fieldName").value = project.name || "";
+  document.getElementById("fieldReleaseDate").value = project.releaseDate || "";
+  document.getElementById("fieldDescription").value = project.description || "";
+
+  ownerSelect.value = project.systemOwnerId || "";
+  const selectedCodes = project.departmentCodes || [];
+  Array.from(departmentsSelect.options).forEach((option) => {
+    option.selected = selectedCodes.includes(option.value);
+  });
+};
+
+const loadProject = async () => {
+  if (!projectCode) {
+    alert("プロジェクトコードが指定されていません。");
+    window.location.href = "{{ url_for('masters.projects') }}";
+    return;
+  }
+  const detailApi = projectApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
+  try {
+    const project = await fetchJson(detailApi);
+    populateForm(project);
+    setFeedback("プロジェクト情報を読み込みました。");
+  } catch (error) {
+    setFeedback(error.message, true);
+  }
+};
+
+const saveProject = async () => {
+  const name = document.getElementById("fieldName").value.trim();
+  const releaseDate = document.getElementById("fieldReleaseDate").value;
+  const description = document.getElementById("fieldDescription").value.trim();
+  const systemOwnerId = ownerSelect.value ? Number(ownerSelect.value) : null;
+  const departmentCodes = Array.from(departmentsSelect.selectedOptions).map((opt) => opt.value);
+
+  if (!name || !releaseDate || departmentCodes.length === 0) {
+    setFeedback("名称・リリース日・利用部門は必須です。", true);
+    return;
+  }
+
+  const updateApi = updateApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
+  try {
+    await fetchJson(updateApi, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        description,
+        releaseDate,
+        departmentCodes,
+        systemOwnerId,
+      }),
+    });
+    setFeedback("プロジェクトを更新しました。");
+  } catch (error) {
+    setFeedback(error.message, true);
+  }
+};
+
+const deleteProject = async () => {
+  if (!confirm(`プロジェクト ${projectCode} を削除します。よろしいですか？`)) {
+    return;
+  }
+  const deleteApi = deleteApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
+  try {
+    await fetchJson(deleteApi, { method: "DELETE" });
+    alert("削除しました。");
+    window.location.href = "{{ url_for('masters.projects') }}";
+  } catch (error) {
+    setFeedback(error.message, true);
+  }
+};
+
+document.getElementById("saveProject").addEventListener("click", saveProject);
+document.getElementById("deleteProject").addEventListener("click", deleteProject);
+
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const [deptList, ownerList] = await Promise.all([
+      fetchJson(departmentsApi),
+      fetchJson(ownersApi),
+    ]);
+    departments = deptList || [];
+    owners = ownerList || [];
+    populateMasterSelects();
+    await loadProject();
+  } catch (error) {
+    setFeedback(error.message, true);
+  }
+});
+</script>
+{% endblock %}

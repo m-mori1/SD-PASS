@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">システム担当者マスタ</h1>
+<p class="hint" id="ownersFeedback">Entra ID と氏名を登録し、プロジェクトマスタで選択できるようにします。</p>
+
+<div class="card">
+  <div class="grid" style="gap:12px;">
+    <div>
+      <label>Entra ID</label>
+      <input id="entraIdInput" placeholder="例: user@example.com">
+    </div>
+    <div>
+      <label>氏名</label>
+      <input id="ownerNameInput" placeholder="例: 山田 太郎">
+    </div>
+    <div style="align-self:end; text-align:right;">
+      <button id="ownerAddBtn" class="btn">追加</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <table id="ownersTable" class="table-nowrap">
+    <thead>
+      <tr>
+        <th>Entra ID</th>
+        <th>氏名</th>
+        <th>登録日時</th>
+        <th>更新日時</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+  const ownersApi = "/masters/api/system_owners";
+  const feedback = document.getElementById("ownersFeedback");
+  const tbody = document.querySelector("#ownersTable tbody");
+
+  const showMessage = (message, isError = false) => {
+    feedback.textContent = message;
+    feedback.style.color = isError ? "#dc2626" : "#6b7280";
+  };
+
+  const fetchJson = async (url, options) => {
+    const res = await fetch(url, options);
+    if (!res.ok) {
+      let msg = res.statusText;
+      try {
+        const data = await res.json();
+        msg = data.message || msg;
+      } catch (_) {}
+      throw new Error(msg || "通信に失敗しました。");
+    }
+    return res.status === 204 ? null : res.json();
+  };
+
+  const formatDateTime = (value) => value ? value.replace("T", " ").replace("Z", "") : "";
+
+  const renderOwners = (owners) => {
+    tbody.innerHTML = "";
+    if (!owners.length) {
+      const row = document.createElement("tr");
+      row.innerHTML = '<td colspan="5" style="text-align:center; padding:14px; color:#6b7280;">登録済みの担当者はいません。</td>';
+      tbody.appendChild(row);
+      return;
+    }
+
+    owners.forEach((owner) => {
+      const row = document.createElement("tr");
+      row.dataset.entraId = owner.entraId;
+      row.innerHTML = `
+        <td><input value="${owner.entraId}" data-field="entraId"></td>
+        <td><input value="${owner.name}" data-field="name"></td>
+        <td>${formatDateTime(owner.createdAt)}</td>
+        <td>${formatDateTime(owner.updatedAt)}</td>
+        <td style="text-align:right;"><button class="btn danger" data-action="delete">削除</button></td>
+      `;
+      tbody.appendChild(row);
+    });
+  };
+
+  const loadOwners = async () => {
+    try {
+      const owners = await fetchJson(ownersApi);
+      renderOwners(owners);
+      showMessage(`システム担当者 ${owners.length} 件を読み込みました。`);
+    } catch (error) {
+      showMessage(error.message, true);
+    }
+  };
+
+  document.getElementById("ownerAddBtn").addEventListener("click", async () => {
+    const entraId = document.getElementById("entraIdInput").value.trim();
+    const name = document.getElementById("ownerNameInput").value.trim();
+
+    if (!entraId || !name) {
+      showMessage("Entra ID と氏名は必須です。", true);
+      return;
+    }
+
+    try {
+      await fetchJson(ownersApi, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entraId, name }),
+      });
+      document.getElementById("entraIdInput").value = "";
+      document.getElementById("ownerNameInput").value = "";
+      await loadOwners();
+      showMessage("担当者を登録しました。");
+    } catch (error) {
+      showMessage(error.message, true);
+    }
+  });
+
+  tbody.addEventListener("change", async (event) => {
+    if (!event.target.matches("input[data-field]")) return;
+    const row = event.target.closest("tr");
+    const originalId = row.dataset.entraId;
+    const payload = {};
+    row.querySelectorAll("input[data-field]").forEach((input) => {
+      payload[input.dataset.field] = input.value.trim();
+    });
+
+    try {
+      const updated = await fetchJson(`${ownersApi}/${encodeURIComponent(originalId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      row.dataset.entraId = updated.entraId;
+      showMessage("担当者情報を更新しました。");
+    } catch (error) {
+      showMessage(error.message, true);
+      await loadOwners();
+    }
+  });
+
+  tbody.addEventListener("click", async (event) => {
+    if (!event.target.matches("button[data-action='delete']")) return;
+    const row = event.target.closest("tr");
+    const entraId = row.dataset.entraId;
+    if (!confirm(`Entra ID ${entraId} を削除します。よろしいですか？`)) return;
+    try {
+      await fetchJson(`${ownersApi}/${encodeURIComponent(entraId)}`, { method: "DELETE" });
+      await loadOwners();
+      showMessage("担当者を削除しました。");
+    } catch (error) {
+      showMessage(error.message, true);
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", loadOwners);
+</script>
+{% endblock %}
