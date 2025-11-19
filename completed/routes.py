@@ -4,14 +4,17 @@ from sqlalchemy.orm import joinedload
 
 from extensions import db
 from models import Application, Project
-from utils.auth import login_required
+from utils.auth import login_required, roles_required
 from . import bp
 
+FINAL_STATUSES = {"承認済み", "完了"}
 
-@bp.route('/')
+
+@bp.route("/")
 @login_required
+@roles_required("admin")
 def completed_list():
-    fiscal_year = (request.args.get('fiscal_year') or '').strip()
+    fiscal_year = (request.args.get("fiscal_year") or "").strip()
 
     request_date_order = case(
         (Application.request_date.is_(None), 1),
@@ -20,7 +23,7 @@ def completed_list():
 
     query = (
         Application.query.options(joinedload(Application.project))
-        .filter(Application.status.in_(['承認済み', '承認不要']))
+        .filter(Application.status.in_(FINAL_STATUSES))
         .order_by(
             request_date_order,
             Application.request_date.desc(),
@@ -40,7 +43,7 @@ def completed_list():
     ]
 
     return render_template(
-        'audit_log.html',
+        "audit_log.html",
         applications=applications,
         fiscal_years=fiscal_years,
         selected_fiscal_year=fiscal_year,

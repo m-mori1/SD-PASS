@@ -39,6 +39,7 @@ TARGET_TABLES = {
     "system_owners": [
         "entra_id",
         "name",
+        "is_admin",
     ],
 }
 

@@ -1,16 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="320" height="64" viewBox="0 0 320 64" role="img" aria-labelledby="title">
-  <title id="title">SD-PAS(仮称) ロゴ</title>
-
-  <!-- ✔（承認シンボル） -->
-  <circle cx="28" cy="32" r="22" fill="#10b981"/>
-  <polyline points="18,32 26,40 40,24" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- SD-PAS(仮称) 白字 -->
-  <text x="60" y="42"
-        font-family="Helvetica, Arial, sans-serif"
-        font-size="32"
-        font-weight="700"
-        fill="#ffffff">
-    SD-PASS(仮称)
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-labelledby="title">
+  <title id="title">SD-PASS シンボル</title>
+  <circle cx="24" cy="24" r="20" fill="#10b981"/>
+  <polyline points="16,24 22,30 34,18" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

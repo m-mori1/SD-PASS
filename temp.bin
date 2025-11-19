@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="new-app-header">
+  <h1 class="page-title" style="margin:0;">申請�E容の編雁E/h1>
+  <p id="editAppFeedback" class="hint">
+    承認が始まる前の申請�E、申請老E��ここから冁E��と添付ファイルを更新できます、E  </p>
+</div>
+
+<div class="card new-app-form">
+  <form
+    id="editApplicationForm"
+    class="new-app-grid"
+    enctype="multipart/form-data"
+    data-current-count="{{ attachments|length }}"
+  >
+    <div>
+      <label>申請ID</label>
+      <input type="text" value="{{ application.request_id }}" readonly>
+    </div>
+    <div class="project-field">
+      <label>プロジェクチE/label>
+      <input type="text" value="{{ application.project.name if application.project else '' }}" readonly>
+      <div class="help">プロジェクトや申請種別は変更できません、E/div>
+    </div>
+    <div class="app-type-field">
+      <label>申請種別</label>
+      <input type="text" value="{{ application.app_type }}" readonly>
+    </div>
+    <div>
+      <label>申請老E/label>
+      <input type="text" value="{{ application.applicant }}" readonly>
+    </div>
+    <div>
+      <label for="editApplyDate">申請日</label>
+      <input id="editApplyDate" name="requestDate" type="date" value="{{ application.request_date.strftime('%Y-%m-%d') if application.request_date else '' }}" required>
+    </div>
+    <div class="description-cell">
+      <label for="editDescription">概要E/label>
+      <textarea
+        id="editDescription"
+        name="description"
+        rows="4"
+        class="wide-textarea"
+        placeholder="忁E��に応じて概要を更新してください、E
+      >{{ application.description or '' }}</textarea>
+    </div>
+
+    <div class="new-app-span">
+      <label>登録済みの添付ファイル</label>
+      {% if attachments %}
+        <ul class="notice-list">
+          {% for file in attachments %}
+            <li>
+              <a href="{{ url_for('applications.download_attachment', request_id=application.request_id, index=loop.index) }}">
+                {{ file.label }}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="hint">添付�Eまだありません、E/p>
+      {% endif %}
+    </div>
+
+    <div class="new-app-span">
+      <label>添付ファイルを追加 (最大 {{ max_attachments }} 件)</label>
+      <div id="attachmentsList" class="attachment-list">
+        <div class="attachment-row">
+          <input
+            type="file"
+            name="attachments"
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.png,.jpg,.jpeg"
+          >
+          <button type="button" class="btn secondary remove-attachment" aria-label="添付ファイルを削除">削除</button>
+        </div>
+      </div>
+      <div class="attachment-actions">
+        <button type="button" id="addAttachmentBtn" class="btn secondary">添付を追加</button>
+      </div>
+      <div class="help">
+        追加刁E�Eみ選択してください�E�既存ファイルは保持されます）。残り {{ remaining_slots }} 件まで追加可能です、E      </div>
+    </div>
+
+    <input type="hidden" name="requestId" value="{{ application.request_id }}">
+
+    <div class="new-app-span actions new-app-actions">
+      <a class="btn secondary" href="{{ url_for('applications.application_detail') }}?id={{ application.request_id }}">詳細へ戻めE/a>
+      <button type="submit" class="btn">冁E��を更新</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const updateApi = "{{ url_for('applications.api_update_application', request_id=application.request_id) }}";
+  const MAX_ATTACHMENTS = {{ max_attachments }};
+  const attachmentAccept = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.png,.jpg,.jpeg";
+
+  const feedback = document.getElementById("editAppFeedback");
+  const form = document.getElementById("editApplicationForm");
+  const attachmentsList = document.getElementById("attachmentsList");
+  const addAttachmentBtn = document.getElementById("addAttachmentBtn");
+  const descriptionInput = document.getElementById("editDescription");
+  const requestDateInput = document.getElementById("editApplyDate");
+  let currentAttachmentCount = Number(form.dataset.currentCount || "0");
+
+  const showMessage = (message, isError = false) => {
+    feedback.textContent = message;
+    feedback.style.color = isError ? "#dc2626" : "#6b7280";
+  };
+
+  const updateAttachmentButtons = () => {
+    const rows = attachmentsList.querySelectorAll(".attachment-row");
+    const remaining = Math.max(0, MAX_ATTACHMENTS - currentAttachmentCount);
+    addAttachmentBtn.disabled = remaining === 0 || rows.length >= remaining;
+    rows.forEach((row) => {
+      const removeBtn = row.querySelector(".remove-attachment");
+      removeBtn.disabled = rows.length === 1;
+    });
+  };
+
+  const addAttachmentInput = () => {
+    const remaining = Math.max(0, MAX_ATTACHMENTS - currentAttachmentCount);
+    if (remaining === 0) return;
+    const rows = attachmentsList.querySelectorAll(".attachment-row");
+    if (rows.length >= remaining) return;
+
+    const row = document.createElement("div");
+    row.className = "attachment-row";
+
+    const input = document.createElement("input");
+    input.type = "file";
+    input.name = "attachments";
+    input.accept = attachmentAccept;
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn secondary remove-attachment";
+    remove.textContent = "削除";
+    remove.setAttribute("aria-label", "添付ファイルを削除");
+
+    row.appendChild(input);
+    row.appendChild(remove);
+    attachmentsList.appendChild(row);
+    updateAttachmentButtons();
+  };
+
+  attachmentsList.addEventListener("click", (event) => {
+    const button = event.target.closest(".remove-attachment");
+    if (!button) return;
+    const rows = attachmentsList.querySelectorAll(".attachment-row");
+    if (rows.length === 1) return;
+    button.closest(".attachment-row").remove();
+    updateAttachmentButtons();
+  });
+
+  addAttachmentBtn.addEventListener("click", () => {
+    addAttachmentInput();
+  });
+
+  updateAttachmentButtons();
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(form);
+    formData.set("description", descriptionInput.value || "");
+    formData.set("requestDate", requestDateInput.value);
+
+    try {
+      await fetchJson(updateApi, {
+        method: "POST",
+        body: formData,
+      });
+      window.location.href = "{{ url_for('applications.application_detail') }}?id={{ application.request_id }}";
+
+    } catch (error) {
+      showMessage(error.message, true);
+    }
+  });
+</script>
+{% endblock %}

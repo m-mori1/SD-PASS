@@ -26,6 +26,7 @@ header, .global-header {
   display: flex;
   align-items: center;
   gap: 14px;
+  justify-content: space-between;
 }
 
 .brand {
@@ -34,16 +35,32 @@ header, .global-header {
   gap: 10px;
 }
 
+.brand-logo-link {
+  display: flex;
+  align-items: center;
+}
+
 .brand-logo {
   height: 36px;
+  width: 36px;
   display: block;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
 }
 
 .brand-title {
   font-size: 20px;
   font-weight: 700;
   color: #fff;
-  text-decoration: none;
+}
+
+.brand-subtitle {
+  font-size: 13px;
+  color: #dbeafe;
 }
 
 nav,
@@ -74,11 +91,74 @@ nav,
   text-decoration: underline;
 }
 
+.inline-note {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--brand);
+  margin-left: 8px;
+}
+
+.flash-container {
+  max-width: 1000px;
+  margin: 12px auto 0;
+  padding: 0 24px;
+}
+
+.flash {
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.flash-success {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #6ee7b7;
+}
+
+.flash-error,
+.flash-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.flash-info,
+.flash-warning {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
 .nav-user-area {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.global-header .nav-user-area {
+  color: #fff;
+  font-weight: 600;
+}
+
+.global-header .nav-user-area .nav-user {
+  color: #fff;
+}
+
+.global-header .nav-user-area .nav-role {
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  margin-right: 4px;
+}
+
+.global-header .nav-user-area .nav-auth {
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
 }
 
 main,
@@ -93,6 +173,25 @@ h2 {
   margin: 0 0 12px 0;
 }
 
+.page-title {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--brand);
+  margin: 0 0 18px 0;
+}
+
+.card h2 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.card p {
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .card {
   background: var(--card);
   border-radius: var(--radius);
@@ -105,6 +204,27 @@ h2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
+}
+
+.notice-list {
+  margin: 0;
+  padding-left: 20px;
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.notice-list li {
+  margin-bottom: 6px;
+}
+
+.notice-list strong {
+  color: #111827;
+}
+
+.notice-list em {
+  color: var(--brand);
+  font-style: normal;
 }
 
 @media (max-width: 900px) {
@@ -316,7 +436,7 @@ th {
 
 .new-app-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(320px, 2fr);
+  grid-template-columns: minmax(320px, 2fr) minmax(220px, 1fr);
   gap: 12px 18px;
 }
 
@@ -331,6 +451,19 @@ th {
 
 .new-app-form .help {
   max-width: 260px;
+}
+
+.new-app-form #applicant {
+  max-width: 300px;
+}
+
+.new-app-form .project-field select {
+  max-width: 360px;
+  width: 100%;
+}
+
+.new-app-form .app-type-field select {
+  max-width: 220px;
 }
 
 .new-app-span {
@@ -376,6 +509,19 @@ th {
   max-width: 260px;
 }
 
+.project-form-grid #createFiscalYear,
+.project-edit-grid #fieldFiscalYear {
+  max-width: 180px;
+}
+
+.project-form-grid #createDevType {
+  max-width: 220px;
+}
+
+.project-form-grid #createReleaseDate {
+  max-width: 220px;
+}
+
 .project-form-grid .full-row {
   grid-column: 1 / -1;
 }
@@ -383,6 +529,26 @@ th {
 .project-actions {
   grid-column: 1 / -1;
   text-align: right;
+}
+
+.applications-filter .filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+}
+
+.applications-filter .filter-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.applications-filter .filter-actions {
+  margin-left: auto;
+}
+
+.applications-filter select[name="status"] {
+  max-width: 160px;
 }
 
 .project-edit-grid {
@@ -457,11 +623,6 @@ th {
   align-items: center;
 }
 
-.attachment-input {
-  flex: 1;
-  max-width: 400px;
-}
-
 .remove-attachment {
   padding: 6px 10px;
 }
@@ -486,6 +647,16 @@ th {
 
 .description-cell textarea {
   width: 100%;
+}
+
+.attachment-list input[type="file"] {
+  flex: 0 0 320px;
+  max-width: 320px;
+}
+
+.attachment-input {
+  flex: 1;
+  max-width: 400px;
 }
 
 

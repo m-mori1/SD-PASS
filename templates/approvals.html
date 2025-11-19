@@ -2,11 +2,18 @@
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">承認待ち一覧</h1>
+<p class="hint">承認待ち件数: {{ pending_count }} 件</p>
+
 <form method="get" class="card" style="margin-bottom:18px;">
   <div class="grid" style="align-items:flex-end;">
     <div>
-      <label>承認者</label>
-      <input type="text" name="approver" value="{{ approver }}" placeholder="例: 開発部GM">
+      <label>キーワード</label>
+      <input
+        type="text"
+        name="keyword"
+        value="{{ keyword }}"
+        placeholder="申請ID / ドキュメント名 / プロジェクト名 / 申請者 など"
+      >
     </div>
     <div style="text-align:right;">
       <button type="submit" class="btn secondary">絞り込む</button>
@@ -32,7 +39,9 @@
       {% if applications %}
         {% for app in applications %}
           <tr>
-            <td class="col-id"><a href="{{ url_for('applications.application_detail') }}?id={{ app.request_id }}">{{ app.request_id }}</a></td>
+            <td class="col-id">
+              <a href="{{ url_for('applications.application_detail') }}?id={{ app.request_id }}">{{ app.request_id }}</a>
+            </td>
             <td class="col-doc td-truncate" title="{{ app.doc_name }}">{{ app.doc_name }}</td>
             <td class="col-project td-truncate" title="{{ app.project.code if app.project else '' }}">{{ app.project.code if app.project else '' }}</td>
             <td class="col-type td-truncate" title="{{ app.app_type }}">{{ app.app_type }}</td>
@@ -42,7 +51,9 @@
           </tr>
         {% endfor %}
       {% else %}
-        <tr><td colspan="7" style="text-align:center; padding:14px; color:#6b7280;">承認待ちの申請はありません。</td></tr>
+        <tr>
+          <td colspan="7" style="text-align:center; padding:14px; color:#6b7280;">承認待ちの申請はありません。</td>
+        </tr>
       {% endif %}
     </tbody>
   </table>

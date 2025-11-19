@@ -63,6 +63,7 @@ class SystemOwner(db.Model, TimestampMixin):
     id = db.Column(db.Integer, primary_key=True)
     entra_id = db.Column(db.Unicode(120), unique=True, nullable=False, index=True)
     name = db.Column(db.Unicode(120), nullable=False)
+    is_admin = db.Column(db.Boolean, nullable=False, default=False)
 
     projects = db.relationship("Project", back_populates="system_owner")
 
@@ -71,6 +72,7 @@ class SystemOwner(db.Model, TimestampMixin):
             "id": self.id,
             "entraId": self.entra_id,
             "name": self.name,
+             "isAdmin": bool(self.is_admin),
             "createdAt": self.created_at.isoformat(),
             "updatedAt": self.updated_at.isoformat(),
         }

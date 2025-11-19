@@ -1,31 +1,71 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
   <title>{{ title or system_name }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { margin: 0; }
+    .global-header {
+      background: linear-gradient(90deg, #0b4f84 0%, #0a3d73 100%);
+      color: #fff;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-logo-link {
+      display: inline-flex;
+      align-items: center;
+    }
+    .brand-logo {
+      height: 36px;
+      width: 36px;
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+    .brand-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .brand-subtitle {
+      font-size: 13px;
+      color: #dbeafe;
+    }
+  </style>
+  <link rel="preload" href="{{ url_for('static', filename='style.css') }}" as="style">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <header class="global-header">
-    <a href="{{ url_for('core.home') }}" class="brand" aria-label="{{ system_name }}">
-      <img src="{{ url_for('static', filename='logo-sdpas.svg') }}" alt="{{ system_name }}" class="brand-logo">
-    </a>
-  </header>
   {% set current_user = session.get('user') %}
-  <nav class="global-nav">
-    <div class="nav-links">
-      <a href="{{ url_for('core.home') }}">ホーム</a>
-      <a href="{{ url_for('applications.new_application') }}">新規申請</a>
-      <a href="{{ url_for('applications.list_applications') }}">申請一覧</a>
-      <a href="{{ url_for('approvals.pending') }}">承認待ち一覧</a>
-      <a href="{{ url_for('masters.projects') }}">プロジェクトマスタ</a>
-      <a href="{{ url_for('masters.departments') }}">部門マスタ</a>
-      <a href="{{ url_for('masters.system_owners') }}">システム担当者マスタ</a>
-      <a href="{{ url_for('core.knowledge') }}">ナレッジ</a>
+  <header class="global-header">
+    <div class="brand">
+      <a href="{{ url_for('core.home') }}" class="brand-logo-link" aria-label="{{ system_full_title or system_name }}">
+        <img src="{{ url_for('static', filename='logo-sdpas.svg') }}" alt="{{ system_name }}" class="brand-logo">
+      </a>
+      <span class="brand-text">
+        <span class="brand-title">{{ system_name }}</span>
+        {% if system_subtitle %}
+          <span class="brand-subtitle">{{ system_subtitle }}</span>
+        {% endif %}
+      </span>
     </div>
     <div class="nav-user-area">
       {% if current_user %}
+        {% set role_label = user_role_label() %}
+        {% if role_label %}
+          <span class="nav-role">{{ role_label }}</span>
+        {% endif %}
         <span class="nav-user">{{ current_user.name or current_user.email }}</span>
         {% if has_endpoint('auth.signout') %}
           <a href="{{ url_for('auth.signout') }}" class="nav-auth">ログアウト</a>
@@ -36,10 +76,47 @@
         {% endif %}
       {% endif %}
     </div>
+  </header>
+
+  <nav class="global-nav">
+    <div class="nav-links">
+      <a href="{{ url_for('core.home') }}">ホーム</a>
+      {% if user_has_any_role(['applicant', 'admin']) %}
+        <a href="{{ url_for('applications.new_application') }}">新規申請</a>
+        <a href="{{ url_for('applications.list_applications') }}">申請一覧</a>
+      {% endif %}
+      {% if user_has_any_role(['approver', 'admin']) %}
+        <a href="{{ url_for('approvals.pending') }}">承認待ち一覧</a>
+      {% endif %}
+      <a href="{{ url_for('masters.projects') }}">プロジェクト</a>
+      <a href="{{ url_for('masters.departments') }}">部門</a>
+      {% if user_has_role('admin') %}
+        <a href="{{ url_for('masters.system_owners') }}">システム担当者</a>
+      {% endif %}
+      <a href="{{ url_for('core.knowledge') }}">利用ガイド</a>
+      {% if user_has_role('admin') or user_has_role('system_owner') %}
+        <a href="{{ url_for('core.system_specs') }}">システム向け仕様説明</a>
+      {% endif %}
+      {% if user_has_role('admin') %}
+        <a href="{{ url_for('completed.completed_list') }}">監査メニュー</a>
+      {% endif %}
+    </div>
   </nav>
+
+  {% with messages = get_flashed_messages(with_categories=True) %}
+    {% if messages %}
+      <div class="flash-container">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
   <main class="page-main">
     {% block content %}{% endblock %}
   </main>
+
   <script src="{{ url_for('static', filename='common.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>

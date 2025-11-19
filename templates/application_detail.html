@@ -1,26 +1,28 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">申請詳細</h1>
+<h1 class="page-title" style="font-size:22px; color:#0b4f84;">申請詳細</h1>
 <p class="hint">申請内容と承認履歴を表示します。</p>
 
 <div class="card detail-card">
+  {% if can_edit %}
+  <div class="actions" style="justify-content:flex-end; margin-bottom:8px;">
+    <a class="btn" href="{{ url_for('applications.edit_application', request_id=application.request_id) }}">内容を編集</a>
+  </div>
+  {% endif %}
+
   <div class="detail-grid">
     <div>
       <label>申請ID</label>
       <input type="text" value="{{ application.request_id }}" readonly>
     </div>
     <div>
-      <label>ステータス</label>
-      <input type="text" value="{{ application.status }}" readonly>
-    </div>
-    <div>
-      <label>ドキュメント名</label>
-      <input type="text" value="{{ application.doc_name }}" readonly>
-    </div>
-    <div>
-      <label>プロジェクト</label>
+      <label>プロジェクトID</label>
       <input type="text" value="{{ application.project.code if application.project else '' }}" readonly>
+    </div>
+    <div>
+      <label>プロジェクト名</label>
+      <input type="text" value="{{ application.project.name if application.project else '' }}" readonly>
     </div>
     <div>
       <label>申請種別</label>
@@ -34,17 +36,37 @@
       <label>申請日</label>
       <input type="text" value="{{ application.request_date.strftime('%Y-%m-%d') if application.request_date else '' }}" readonly>
     </div>
+    <div class="detail-span">
+      <label>備考</label>
+      <textarea rows="3" readonly>{{ application.description or '' }}</textarea>
+    </div>
+    <div class="detail-span">
+      <label>添付ファイル</label>
+      {% if attachments %}
+        <ul class="notice-list" style="padding-left:18px;">
+          {% for file in attachments %}
+            <li>
+              <a href="{{ url_for('applications.download_attachment', request_id=application.request_id, index=loop.index) }}">
+                {{ file.label }}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="hint">添付ファイルは登録されていません。</p>
+      {% endif %}
+    </div>
+    <div>
+      <label>ステータス</label>
+      <input type="text" value="{{ application.status }}" readonly>
+    </div>
     <div>
       <label>次承認者</label>
       <input type="text" value="{{ application.next_approver or '' }}" readonly>
     </div>
     <div class="detail-span">
-      <label>備考</label>
-      <textarea rows="3" readonly>{{ application.description or '' }}</textarea>
-    </div>
-    <div>
-      <label>添付ファイル名</label>
-      <input type="text" value="{{ application.attachment or '' }}" readonly>
+      <label>ドキュメント名</label>
+      <input type="text" value="{{ application.doc_name }}" readonly>
     </div>
   </div>
 </div>
@@ -54,16 +76,12 @@
   <h2 style="margin:0 0 10px 0; font-size:18px; color:#0b4f84;">プロジェクト情報</h2>
   <div class="detail-grid">
     <div>
-      <label>名称</label>
-      <input type="text" value="{{ application.project.name }}" readonly>
+      <label>年度</label>
+      <input type="text" value="{{ application.project.fiscal_year }}" readonly>
     </div>
     <div>
       <label>開発区分</label>
       <input type="text" value="{{ application.project.dev_type }}" readonly>
-    </div>
-    <div>
-      <label>年度</label>
-      <input type="text" value="{{ application.project.fiscal_year }}" readonly>
     </div>
     <div>
       <label>リリース日</label>
@@ -83,7 +101,7 @@
     </div>
     <div class="detail-span">
       <label>概要</label>
-      <textarea rows="4" readonly>{{ application.project.description or '' }}</textarea>
+      <textarea rows="3" readonly>{{ application.project.description or '' }}</textarea>
     </div>
   </div>
 </div>

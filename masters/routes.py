@@ -8,8 +8,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import joinedload
 
 from extensions import db
-from models import Department, Project, SystemOwner
+from models import Application, Department, Project, SystemOwner
 from utils.auth import login_required
+from utils.workflow import APP_TYPES_BY_DEVTYPE
 from . import bp
 
 
@@ -253,6 +254,24 @@ def api_delete_system_owner(owner_id: int):
     db.session.delete(owner)
     db.session.commit()
     return ("", 204)
+
+
+FINAL_STATUSES = {"承認済み", "完了"}
+
+
+def _project_has_open_steps(project: Project) -> bool:
+    sequence = APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
+    if not sequence:
+        return True
+
+    existing = {
+        row[0]
+        for row in Application.query.with_entities(Application.app_type, Application.status)
+        .filter(Application.project_id == project.id, Application.status.in_(FINAL_STATUSES))
+        .all()
+        if row[0]
+    }
+    return any(app_type not in existing for app_type in sequence)
 
 
 @bp.get("/api/projects")

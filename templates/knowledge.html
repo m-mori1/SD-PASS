@@ -1,38 +1,83 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block content %}
-<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">ナレッジ</h1>
-<div class="card">
-  <h2>ナレッジ共有</h2>
-  <p>システム開発プロセス承認に関する最新情報は社内ポータルの Loop ページにまとめています。</p>
-  <p>
-    <a href="https://loop.example.com/teams/knowledge" target="_blank" rel="noopener" class="btn">
-      🔗 Loop ナレッジページを開く
-    </a>
-  </p>
-  <p class="hint">※ Loop は別タブで開きます。</p>
-</div>
+<h1 class="page-title">利用ガイド</h1>
 
 <div class="card">
-  <h2>お知らせ</h2>
+  <h2>1. メニュー説明</h2>
   <ul class="notice-list">
-    <li>2025/09/01: 新規申請画面に警告メッセージを追加しました。</li>
-    <li>2025/08/25: プロジェクトマスタでリリース日入力欄を追加しました。</li>
-    <li>2025/08/10: 申請詳細画面で承認履歴が参照できるようになりました。</li>
+    <li><strong>ホーム</strong>: ダッシュボードの件数カードから該当ステータスの一覧へ遷移できます。</li>
+    <li><strong>新規申請</strong>: プロジェクトと申請種別を選び、申請内容・添付（最大5件）を登録します。<em>プロジェクトマスタで登録済みの案件のみ選択可能です。</em></li>
+    <li><strong>申請一覧</strong>: 自分の申請を検索・閲覧できます。下書きの再編集もここから行います。</li>
+    <li><strong>承認待ち一覧</strong>: 自分に割り当てられた承認案件を表示し、承認／差戻し／却下を行います。</li>
+    <li><strong>プロジェクトマスタ / 部門マスタ</strong>: プロジェクト情報と承認ルートに使用する部門を管理・参照します。</li>
+    <li><strong>システム担当者マスタ</strong>: 管理者のみ編集可能。Entra ID と管理者フラグを管理します。</li>
+    <li><strong>監査メニュー</strong>: 完了済み申請を年度で検索し、CSV 出力を行います（管理者のみ）。</li>
+    <li><strong>システム向け仕様説明</strong>: 管理者向けの内部仕様・外部連携に関するメモです。</li>
   </ul>
 </div>
 
 <div class="card">
-  <h2>FAQ</h2>
-  <dl class="faq-list">
-    <dt>Q. 申請を誤って登録した場合はどうすれば良いですか？</dt>
-    <dd>A. 承認前であれば差戻しし、再度申請を行ってください。</dd>
+  <h2>2. 新規申請の流れ</h2>
+  <ol class="notice-list">
+    <li>プロジェクトマスタで登録済みか確認します。</li>
+    <li>新規申請画面でプロジェクト・申請種別・申請日・概要を入力し、必要に応じて添付を追加します。</li>
+    <li>「下書き保存」または「申請を登録」を選択します。承認が始まるまでは何度でも編集できます。</li>
+  </ol>
+  <p class="hint">次のステップは、前のステップの申請が完了していないと申請できません。</p>
+</div>
 
-    <dt>Q. リリース日を修正するときに理由入力が必須なのはなぜですか？</dt>
-    <dd>A. 監査証跡として残す必要があるためです。</dd>
+<div class="card">
+  <h2>3. ステータス</h2>
+  <table class="table-nowrap">
+    <thead>
+      <tr>
+        <th>ステータス</th>
+        <th>概要</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>下書き</td><td>保存済みで未申請。申請一覧から再編集できます。</td></tr>
+      <tr><td>申請中</td><td>申請者が提出済みで、起案部門が確認中。</td></tr>
+      <tr><td>承認待ち</td><td>承認者の処理待ち。承認待ち一覧に表示されます。</td></tr>
+      <tr><td>承認済み</td><td>全ての承認ステップを通過した状態。</td></tr>
+      <tr><td>完了</td><td>承認が不要な申請（例: 開発/要件定義）。登録と同時に完了します。</td></tr>
+      <tr><td>差戻し</td><td>承認途中で差し戻された状態。修正して再申請します。</td></tr>
+      <tr><td>却下</td><td>承認者が却下した状態。やり直す場合は新しい申請を作成します。</td></tr>
+    </tbody>
+  </table>
+</div>
 
-    <dt>Q. 監査法人に提出する資料はどこから出力できますか？</dt>
-    <dd>A. トップ画面の「承認完了一覧」から CSV を出力してご利用ください。</dd>
-  </dl>
+<div class="card">
+  <h2>4. 承認ルート概要</h2>
+  <table class="table-nowrap">
+    <thead>
+      <tr>
+        <th>開発区分</th>
+        <th>申請種別</th>
+        <th>承認の流れ</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td rowspan="5">開発</td><td>要件定義</td><td>申請者のみ（完了）</td></tr>
+      <tr><td>基本設計</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+      <tr><td>開発・結合テスト</td><td>申請者 → システムGM → システムDM</td></tr>
+      <tr><td>受入テスト</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+      <tr><td>リリース</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+      <tr><td rowspan="2">保守</td><td>計画・承認</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+      <tr><td>実施・報告</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+      <tr><td rowspan="2">内製</td><td>計画・承認</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+      <tr><td>実施・報告</td><td>申請者 → 起案部門GM → 起案部門DM → システムGM → システムDM</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>5. よくある質問</h2>
+  <ul class="notice-list">
+    <li><strong>Q. 下書きはどこから再開できますか？</strong><br>→ 申請一覧でステータス「下書き」を選択して検索します。</li>
+    <li><strong>Q. 添付は後から追加できますか？</strong><br>→ 承認が始まる前（下書き/申請中/差戻し）であれば編集画面から追加できます。</li>
+    <li><strong>Q. 承認待ち案件の担当者はどこで確認できますか？</strong><br>→ 申請詳細画面の「次承認者」に表示されます。</li>
+  </ul>
 </div>
 {% endblock %}

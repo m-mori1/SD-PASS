@@ -43,9 +43,11 @@
       <textarea id="fieldDescription" rows="4" readonly></textarea>
     </div>
   </div>
-  <div class="actions" style="justify-content:flex-end; margin-top:14px;">
-    <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">編集ページを開く</a>
-  </div>
+  {% if can_edit %}
+    <div class="actions" style="justify-content:flex-end; margin-top:14px;">
+      <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">編集ページを開く</a>
+    </div>
+  {% endif %}
 </div>
 {% endblock %}
 

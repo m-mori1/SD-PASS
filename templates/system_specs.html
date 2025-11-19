@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="page-title">システム向け仕様説明</h1>
+
+<div class="card">
+  <h2>1. 外部データ連携</h2>
+  <ul class="notice-list">
+    <li><strong>部門マスタ</strong>: Server=regulus / Database=AccountManagement の <code>dbo.Department</code> を参照し、<code>IsApprovalDept = 1</code> かつ <code>DeleteDt IS NULL</code> のレコードのみ表示します。</li>
+    <li><strong>システム担当者マスタ</strong>: 同 DB の <code>employee</code> テーブルから <code>DepartmentCD IN SYSTEM_APPROVAL_DEPARTMENT_CODES</code>、<code>Status = 1</code>、<code>EmployeeNo</code> が「E」で始まる社員を取得し、<code>AD</code> 列の値（例: <code>m-mori</code>）を Entra ID として扱います。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>2. システム部門の判定</h2>
+  <ul class="notice-list">
+    <li><code>SYSTEM_APPROVAL_DEPARTMENT_CODES</code> 環境変数にシステム部門の DepartmentCD をカンマ区切りで設定します（例: <code>D000013</code>）。</li>
+    <li>システム GM / DM は、上記コードに一致する Department の GM / DM 情報を参照して決定します。</li>
+    <li>システム担当者マスタの候補抽出、承認フロー、管理者フラグ判定で同じ設定を使用します。</li>
+    <li>利用部門が複数ある場合は、各部門の GM / DM が承認します（順不同）。同一人物が GM / DM を兼任している場合は 1 ステップとして扱います。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>3. 認証とセッション管理</h2>
+  <ul class="notice-list">
+    <li>Azure Entra ID の Authorization Code Flow を利用します。<code>AZURE_TENANT_ID</code> / <code>AZURE_CLIENT_ID</code> / <code>AZURE_CLIENT_SECRET</code> / <code>AZURE_REDIRECT_URI</code> を .env に設定します。</li>
+    <li>サインイン後、<code>session["user"]</code> に name / email / entra_id / is_admin を格納し、is_admin はシステム担当者マスタを参照して常に最新状態を反映します。</li>
+    <li>ログアウトは <code>auth.signout</code> に遷移し、セッション情報を破棄します。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>4. 添付ファイルと保存形式</h2>
+  <ul class="notice-list">
+    <li>添付ファイルは最大 5 件。サーバー側では <code>UPLOAD_FOLDER</code> に保存し、DB にはファイル名を改行区切りで保持します。</li>
+    <li>新規申請時のドキュメント名はサーバー側で自動生成し、申請種別や連番と紐づけています。</li>
+    <li>ファイルサイズや許可拡張子の制限を変更する場合は Config（例: <code>MAX_CONTENT_LENGTH</code>）とバリデーション処理を更新してください。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>5. 監査とログ</h2>
+  <ul class="notice-list">
+    <li>監査メニューでは承認済みレコードを年度で検索し、CSV 出力します。全ての日時は YYYY-MM-DD 表記です。</li>
+    <li>承認操作やステータス遷移は audit_log テーブルに記録します（操作種別、操作者、タイムスタンプ）。</li>
+    <li>テンプレートおよび CSV は UTF-8（BOM 無し）で出力して文字化けを防止しています。</li>
+  </ul>
+</div>
+{% endblock %}
