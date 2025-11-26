@@ -4,7 +4,7 @@
 <div class="new-app-header">
   <h1 class="page-title" style="margin:0;">申請内容の編集</h1>
   <p id="editAppFeedback" class="hint">
-    承認が始まる前の申請について、概要と添付ファイルを更新できます。
+    下書きや差戻しの申請はここで更新できます。添付を追加した後に提出ボタンで申請に進めます。
   </p>
 </div>
 
@@ -22,7 +22,7 @@
     <div class="project-field">
       <label>プロジェクト</label>
       <input type="text" value="{{ application.project.name if application.project else '' }}" readonly>
-      <div class="help">プロジェクトや申請種別は変更できません。</div>
+      <div class="help">プロジェクトと申請種別は変更できません。</div>
     </div>
     <div class="app-type-field">
       <label>申請種別</label>
@@ -85,10 +85,14 @@
     </div>
 
     <input type="hidden" name="requestId" value="{{ application.request_id }}">
+    <input type="hidden" name="action" id="editAction" value="update">
 
     <div class="new-app-span actions new-app-actions">
-      <a class="btn secondary" href="{{ url_for('applications.application_detail') }}?id={{ application.request_id }}">詳細へ戻る</a>
-      <button type="submit" class="btn">内容を更新</button>
+      <div style="display:flex; flex-wrap:wrap; gap:10px;">
+        <button type="button" class="btn secondary" id="saveOnlyBtn">下書きを保存</button>
+        <button type="button" class="btn" id="submitApplicationBtn">申請を提出</button>
+        <a class="btn secondary" href="{{ url_for('applications.application_detail') }}?id={{ application.request_id }}">詳細に戻る</a>
+      </div>
     </div>
   </form>
 </div>
@@ -106,7 +110,11 @@
   const addAttachmentBtn = document.getElementById("addAttachmentBtn");
   const descriptionInput = document.getElementById("editDescription");
   const requestDateInput = document.getElementById("editApplyDate");
-  let currentAttachmentCount = Number(form.dataset.currentCount || "0");
+  const saveOnlyBtn = document.getElementById("saveOnlyBtn");
+  const submitBtn = document.getElementById("submitApplicationBtn");
+  const actionInput = document.getElementById("editAction");
+  const existingAttachmentCount = Number(form.dataset.currentCount || "0");
+  let currentAttachmentCount = existingAttachmentCount;
 
   const showMessage = (message, isError = false) => {
     feedback.textContent = message;
@@ -124,9 +132,8 @@
   };
 
   const addAttachmentInput = () => {
-    const remaining = Math.max(0, MAX_ATTACHMENTS - currentAttachmentCount);
-    if (remaining === 0) return;
     const rows = attachmentsList.querySelectorAll(".attachment-row");
+    const remaining = Math.max(0, MAX_ATTACHMENTS - currentAttachmentCount);
     if (rows.length >= remaining) return;
 
     const row = document.createElement("div");
@@ -162,13 +169,30 @@
     addAttachmentInput();
   });
 
-  updateAttachmentButtons();
+  const hasNewAttachment = () => {
+    return Array.from(attachmentsList.querySelectorAll('input[type="file"]')).some(
+      (input) => input.files && input.files.length > 0,
+    );
+  };
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  const validateBeforeSubmit = (mode) => {
+    if (mode !== "submit") return true;
+    if (existingAttachmentCount > 0) return true;
+    if (hasNewAttachment()) return true;
+    showMessage("提出には添付ファイルを1件以上登録してください。", true);
+    return false;
+  };
+
+  const submitForm = async () => {
+    const mode = actionInput.value || "update";
+    if (!validateBeforeSubmit(mode)) {
+      return;
+    }
+
     const formData = new FormData(form);
     formData.set("description", descriptionInput.value || "");
     formData.set("requestDate", requestDateInput.value);
+    formData.set("action", mode);
 
     try {
       await fetchJson(updateApi, {
@@ -178,7 +202,26 @@
       window.location.href = "{{ url_for('applications.application_detail') }}?id={{ application.request_id }}";
     } catch (error) {
       showMessage(error.message, true);
+    } finally {
+      actionInput.value = "update";
     }
+  };
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitForm();
   });
+
+  saveOnlyBtn.addEventListener("click", () => {
+    actionInput.value = "update";
+    form.requestSubmit();
+  });
+
+  submitBtn.addEventListener("click", () => {
+    actionInput.value = "submit";
+    form.requestSubmit();
+  });
+
+  updateAttachmentButtons();
 </script>
 {% endblock %}

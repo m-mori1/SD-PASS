@@ -11,9 +11,9 @@
       <label for="createFiscalYear">年度</label>
       <select id="createFiscalYear" required>
         <option value="">選択してください</option>
-        <option value="2026年12月期">2026年12月期</option>
-        <option value="2027年12月期">2027年12月期</option>
-        <option value="2028年12月期">2028年12月期</option>
+        <option value="2026年12期">2026年12期</option>
+        <option value="2027年12期">2027年12期</option>
+        <option value="2028年12期">2028年12期</option>
       </select>
     </div>
     <div>
@@ -27,15 +27,21 @@
     </div>
     <div>
       <label for="createProjectName">プロジェクト名</label>
-      <input id="createProjectName" type="text" placeholder="例: 顧客ポータル刷新" required>
+      <input id="createProjectName" type="text" placeholder="例: 基幹システム刷新" required>
     </div>
     <div>
       <label for="createDescription">概要</label>
-      <textarea id="createDescription" rows="3" placeholder="機能概要や背景を入力してください。"></textarea>
+      <textarea id="createDescription" rows="3" placeholder="概要を入力してください。"></textarea>
     </div>
     <div>
       <label for="createSystemOwner">システム担当者</label>
       <select id="createSystemOwner">
+        <option value="">未選択</option>
+      </select>
+    </div>
+    <div>
+      <label for="createSystem">システム</label>
+      <select id="createSystem">
         <option value="">未選択</option>
       </select>
     </div>
@@ -46,7 +52,7 @@
     <div class="full-row">
       <label for="createDepartments">利用部門（複数選択可）</label>
       <select id="createDepartments" multiple size="5" required></select>
-      <div class="help">Ctrl / Shift キーで複数部門を選択できます。</div>
+      <div class="help">Ctrl / Shift キーで複数選択ができます。</div>
     </div>
     <div class="project-actions">
       <button type="submit" class="btn">プロジェクト登録</button>
@@ -63,6 +69,7 @@
         <th>年度</th>
         <th>開発区分</th>
         <th>名称</th>
+        <th>システム</th>
         <th>システム担当者</th>
         <th>利用部門</th>
         <th>作成日</th>
@@ -80,15 +87,18 @@ const projectsApi = "{{ url_for('masters.api_list_projects') }}";
 const createProjectApi = {% if can_edit %}"{{ url_for('masters.api_create_project') }}"{% else %}null{% endif %};
 const departmentsApi = {% if can_edit %}"{{ url_for('masters.api_list_departments') }}"{% else %}null{% endif %};
 const ownersApi = {% if can_edit %}"{{ url_for('masters.api_list_system_owners') }}"{% else %}null{% endif %};
+const systemsApi = {% if can_edit %}"{{ url_for('masters.api_list_systems') }}"{% else %}null{% endif %};
 
 const feedback = document.getElementById('projectsFeedback');
 const tableBody = document.querySelector('#projectsTable tbody');
 const form = document.getElementById('createProjectForm');
 const departmentsSelect = document.getElementById('createDepartments');
 const ownerSelect = document.getElementById('createSystemOwner');
+const systemSelect = document.getElementById('createSystem');
 
 let departments = [];
 let owners = [];
+let systems = [];
 
 const setFeedback = (message, isError = false) => {
   feedback.textContent = message;
@@ -112,6 +122,13 @@ const ownerLabel = (project) => {
   return project.owner || '';
 };
 
+const systemLabel = (project) => {
+  if (project.system) {
+    return project.system.name || '';
+  }
+  return '';
+};
+
 const populateDepartmentSelect = () => {
   if (!form) return;
   if (!departments.length) {
@@ -132,11 +149,18 @@ const populateOwnerSelect = () => {
     .join('');
 };
 
+const populateSystemSelect = () => {
+  if (!form) return;
+  systemSelect.innerHTML = ['<option value="">未選択</option>']
+    .concat(systems.map((s) => `<option value="${s.id}">${s.name}</option>`))
+    .join('');
+};
+
 const renderProjects = (projects) => {
   tableBody.innerHTML = '';
   if (!projects.length) {
     const row = document.createElement('tr');
-    row.innerHTML = '<td colspan="8" style="text-align:center; color:#6b7280;">登録済みのプロジェクトはありません。</td>';
+    row.innerHTML = '<td colspan="9" style="text-align:center; color:#6b7280;">登録済みのプロジェクトはありません。</td>';
     tableBody.appendChild(row);
     return;
   }
@@ -153,6 +177,7 @@ const renderProjects = (projects) => {
       <td>${project.fiscalYear || ''}</td>
       <td>${project.devType || ''}</td>
       <td class="td-truncate" title="${project.name || ''}">${project.name || ''}</td>
+      <td class="td-truncate" title="${systemLabel(project)}">${systemLabel(project)}</td>
       <td class="td-truncate" title="${ownerLabel(project)}">${ownerLabel(project)}</td>
       <td class="td-truncate" title="${departmentsText}">${departmentsText}</td>
       <td>${project.createdOn || ''}</td>
@@ -169,19 +194,22 @@ const loadProjects = async () => {
 document.addEventListener('DOMContentLoaded', async () => {
   try {
     if (form) {
-      const [deptList, ownerList] = await Promise.all([
+      const [deptList, ownerList, systemList] = await Promise.all([
         fetchJson(departmentsApi),
         fetchJson(ownersApi),
+        fetchJson(systemsApi),
       ]);
       departments = deptList || [];
       owners = ownerList || [];
+      systems = systemList || [];
       populateDepartmentSelect();
       populateOwnerSelect();
+      populateSystemSelect();
     }
     await loadProjects();
-    setFeedback('プロジェクトの登録をしてください。');
+    setFeedback('プロジェクトの取得が完了しました。');
   } catch (error) {
-    setFeedback(error.message || 'プロジェクト情報の取得に失敗しました。', true);
+    setFeedback(error.message || 'プロジェクト一覧の取得に失敗しました。', true);
   }
 });
 
@@ -194,6 +222,7 @@ if (form) {
     const releaseDate = document.getElementById('createReleaseDate').value;
     const description = document.getElementById('createDescription').value.trim();
     const systemOwnerId = ownerSelect.value ? Number(ownerSelect.value) : null;
+    const systemId = systemSelect.value ? Number(systemSelect.value) : null;
     const departmentCodes = Array.from(departmentsSelect.selectedOptions).map((opt) => opt.value);
 
     if (!fiscalYear || !devType || !name || !releaseDate || departmentCodes.length === 0) {
@@ -214,6 +243,7 @@ if (form) {
           createdOn: new Date().toISOString().split('T')[0],
           departmentCodes,
           systemOwnerId,
+          systemId,
         }),
       });
       form.reset();

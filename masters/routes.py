@@ -92,6 +92,12 @@ def _load_system_owner(owner_id: int | None) -> SystemOwner | None:
     return SystemOwner.query.filter(SystemOwner.id == owner_id).first()
 
 
+def _load_system(system_id: int | None) -> System | None:
+    if system_id is None:
+        return None
+    return System.query.filter(System.id == system_id).first()
+
+
 def _get_department_engine():
     global _external_department_engine, _external_department_uri
     uri = current_app.config.get("DEPARTMENT_DB_URI")
@@ -281,6 +287,7 @@ def api_list_projects():
         Project.query.options(
             joinedload(Project.departments),
             joinedload(Project.system_owner),
+            joinedload(Project.system),
         )
         .order_by(Project.code.asc())
         .all()
@@ -295,6 +302,7 @@ def api_get_project(code: str):
         Project.query.options(
             joinedload(Project.departments),
             joinedload(Project.system_owner),
+            joinedload(Project.system),
         )
         .filter(Project.code == code)
         .first_or_404()
@@ -315,6 +323,7 @@ def api_create_project():
     created_on_raw = (data.get("createdOn") or "").strip()
     department_codes = data.get("departmentCodes") or []
     owner_id = data.get("systemOwnerId")
+    system_id = data.get("systemId")
     explicit_code = (data.get("code") or "").strip()
 
     if not fiscal_year or not dev_type or not name or not release_date_raw:
@@ -335,6 +344,10 @@ def api_create_project():
     if owner_id and not owner:
         return _json_error("指定されたシステム担当者が存在しません。", 404)
 
+    system = _load_system(system_id)
+    if system_id and not system:
+        return _json_error("指定されたシステムが存在しません。", 404)
+
     code = explicit_code or _generate_project_code(fiscal_year, dev_type)
     if Project.query.filter(Project.code == code).first():
         return _json_error(f"プロジェクトコード {code} は既に登録されています。", 409)
@@ -350,6 +363,7 @@ def api_create_project():
     )
     project.departments = departments
     project.system_owner = owner
+    project.system = system
     project.owner = owner.name if owner else (data.get("owner") or "").strip() or None
 
     db.session.add(project)
@@ -375,6 +389,7 @@ def api_update_project(code: str):
     release_date_raw = (data.get("releaseDate") or "").strip()
     department_codes = data.get("departmentCodes") or []
     owner_id = data.get("systemOwnerId")
+    system_id = data.get("systemId")
 
     if not name or not release_date_raw:
         return _json_error("名称とリリース日は必須です。")
@@ -393,11 +408,16 @@ def api_update_project(code: str):
     if owner_id and not owner:
         return _json_error("指定されたシステム担当者が存在しません。", 404)
 
+    system = _load_system(system_id)
+    if system_id and not system:
+        return _json_error("指定されたシステムが存在しません。", 404)
+
     project.name = name
     project.description = description or None
     project.release_date = release_date
     project.departments = departments
     project.system_owner = owner
+    project.system = system
     project.owner = owner.name if owner else (data.get("owner") or "").strip() or None
     db.session.commit()
     return jsonify(project.to_dict())

@@ -5,6 +5,11 @@
 {% set pending_applications = dashboard.pending_applications if dashboard else 0 %}
 {% set draft_applications = dashboard.draft_applications if dashboard else 0 %}
 {% set pending_approvals = dashboard.pending_approvals if dashboard else 0 %}
+{% set is_admin = user_has_role('admin') %}
+{% set is_approver = user_has_role('approver') %}
+{% set is_applicant = user_has_role('applicant') %}
+{% set is_system_owner = user_has_role('system_owner') %}
+{% set show_basic_only = (is_applicant or is_system_owner) and not (is_admin or is_approver) %}
 
 <style>
   .dashboard-grid {
@@ -81,39 +86,31 @@
       </div>
     </section>
 
-    <section class="dashboard-card">
-      <div>
-        <h2>承認待ち一覧</h2>
-        <p>
-          承認待ち件数:
-          <strong>
-            <a class="dashboard-count-link" href="{{ url_for('approvals.pending') }}">
-              {{ pending_approvals }}
-            </a>
-          </strong>
-          件
-        </p>
-        <p>担当者やキーワードで絞り込み、承認待ち案件を確認できます。</p>
-      </div>
-      <div class="actions">
-        <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
-      </div>
-    </section>
+    {% if not show_basic_only %}
+      <section class="dashboard-card">
+        <div>
+          <h2>承認待ち一覧</h2>
+          <p>
+            承認待ち件数:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('approvals.pending') }}">
+                {{ pending_approvals }}
+              </a>
+            </strong>
+            件
+          </p>
+          <p>キーワードで絞り込み、割り当てられた案件を承認・差戻し・却下できます。</p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
+        </div>
+      </section>
+    {% endif %}
 
     <section class="dashboard-card">
       <div>
-        <h2>監査メニュー</h2>
-        <p>年度を指定して承認完了一覧を参照し、CSV を作成できます。</p>
-      </div>
-      <div class="actions">
-        <a class="btn" href="{{ url_for('completed.completed_list') }}">承認完了一覧へ</a>
-      </div>
-    </section>
-
-    <section class="dashboard-card">
-      <div>
-        <h2>ナレッジ</h2>
-        <p>承認フローや運用ルールに関する情報を参照できます。</p>
+        <h2>利用ガイド</h2>
+        <p>申請フローや操作手順を確認できます。</p>
       </div>
       <div class="actions">
         <a class="btn" href="{{ url_for('core.knowledge') }}">開く</a>

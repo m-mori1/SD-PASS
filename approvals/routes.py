@@ -1,18 +1,26 @@
-from flask import abort, current_app, jsonify, render_template, request
+from flask import abort, current_app, jsonify, render_template, request, session
 from sqlalchemy import case, or_
 from sqlalchemy.orm import joinedload
 
 from extensions import db
-from models import Application, Project
+from models import Application, ApplicationAudit, Project
 from utils.auth import login_required, roles_required
 from utils.workflow import build_workflow_entries
 from . import bp
 
+# ステータス（日本語）
 PENDING = "承認待ち"
 APPROVED = "承認済み"
 COMPLETED = "完了"
 REMANDED = "差戻し"
 REJECTED = "却下"
+
+ROLE_LABEL = {
+    "system_gm": "システムGM",
+    "system_dm": "システムDM",
+    "initiative_gm": "起案部門GM",
+    "initiative_dm": "起案部門DM",
+}
 
 
 @bp.route("/pending")
@@ -26,6 +34,8 @@ def pending():
         else_=0,
     )
 
+    user = session.get("user") or {}
+
     query = (
         Application.query.options(joinedload(Application.project))
         .filter(Application.status == PENDING)
@@ -35,6 +45,19 @@ def pending():
             Application.id.desc(),
         )
     )
+
+    if not user.get("is_admin"):
+        approver_filters = []
+        candidate = (user.get("name") or "").strip()
+        if candidate:
+            approver_filters.append(Application.next_approver == candidate)
+        email_candidate = (user.get("email") or "").strip()
+        if email_candidate:
+            approver_filters.append(Application.next_approver == email_candidate)
+        if approver_filters:
+            query = query.filter(or_(*approver_filters))
+        else:
+            query = query.filter(False)
 
     if keyword:
         like = f"%{keyword}%"
@@ -65,6 +88,20 @@ def _workflow_entries(application: Application):
     return build_workflow_entries(application.project, application.app_type, system_codes)
 
 
+def _skip_auto_entries(entries, start_index: int) -> int:
+    idx = start_index
+    while idx < len(entries) and getattr(entries[idx], "auto_skip", False):
+        idx += 1
+    return idx
+
+
+def _rewind_auto_entries(entries, start_index: int) -> int:
+    idx = start_index
+    while idx > 0 and getattr(entries[idx], "auto_skip", False):
+        idx -= 1
+    return idx
+
+
 def _advance_approver(application: Application) -> None:
     entries = _workflow_entries(application)
     if not entries:
@@ -74,10 +111,17 @@ def _advance_approver(application: Application) -> None:
         application.current_dept_idx = None
         return
 
-    idx = (application.current_level or 0) + 1
+    current_idx = application.current_level or 0
+    if current_idx < len(entries):
+        current_entry = entries[current_idx]
+        if current_entry.auto_skip and application.status in {PENDING, REMANDED}:
+            _record_audit(application, "承認（スキップ）", note=current_entry.role)
+
+    idx = current_idx + 1
+    idx = _skip_auto_entries(entries, idx)
     if idx >= len(entries):
         application.next_approver = None
-        application.status = APPROVED
+        application.status = COMPLETED
         application.current_level = len(entries)
     else:
         application.next_approver = entries[idx].name
@@ -87,19 +131,10 @@ def _advance_approver(application: Application) -> None:
 
 
 def _revert_approver(application: Application) -> None:
-    entries = _workflow_entries(application)
-    if not entries:
-        application.next_approver = None
-        application.current_level = None
-        application.current_dept_idx = None
-        application.status = PENDING
-        return
-
-    idx = max(0, (application.current_level or 0) - 1)
-    application.current_level = idx
-    application.next_approver = entries[idx].name
-    application.current_dept_idx = None
     application.status = REMANDED
+    application.next_approver = None
+    application.current_level = None
+    application.current_dept_idx = None
 
 
 @bp.post("/api/applications/<string:request_id>/approve")
@@ -114,6 +149,15 @@ def api_approve(request_id: str):
 
     if application.status not in {PENDING, REMANDED}:
         abort(409, description="現在のステータスでは承認できません。")
+
+    current_index = application.current_level or 0
+    entries = _workflow_entries(application)
+    if entries and current_index < len(entries):
+        role_key = entries[current_index].role
+        role_label = ROLE_LABEL.get(role_key, role_key)
+        _record_audit(application, f"承認（{role_label}）")
+    else:
+        _record_audit(application, "承認")
 
     _advance_approver(application)
     db.session.commit()
@@ -132,6 +176,7 @@ def api_reject(request_id: str):
     application.next_approver = None
     application.current_dept_idx = None
     application.current_level = None
+    _record_audit(application, "却下")
     db.session.commit()
     return jsonify(application.to_dict())
 
@@ -149,6 +194,14 @@ def api_remand(request_id: str):
     if application.status not in {PENDING, APPROVED}:
         abort(409, description="現在のステータスでは差戻しできません。")
 
+    _record_audit(application, "差戻し")
     _revert_approver(application)
     db.session.commit()
     return jsonify(application.to_dict())
+
+
+def _record_audit(application: Application, action: str, note: str | None = None) -> None:
+    user = session.get("user") or {}
+    actor = user.get("name") or user.get("email")
+    event = ApplicationAudit(application=application, action=action, actor=actor, note=note)
+    db.session.add(event)

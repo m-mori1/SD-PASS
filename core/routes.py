@@ -31,7 +31,7 @@ def knowledge():
 
 @bp.route('/system-specs')
 @login_required
-@roles_required("admin")
+@roles_required("admin", "system_owner")
 def system_specs():
     user = session.get('user')
     return render_template('system_specs.html', user=user)

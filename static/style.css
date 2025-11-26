@@ -92,9 +92,9 @@ nav,
 }
 
 .inline-note {
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
-  color: var(--brand);
+  color: #b91c1c;
   margin-left: 8px;
 }
 
@@ -436,8 +436,12 @@ th {
 
 .new-app-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 2fr) minmax(220px, 1fr);
+  grid-template-columns: minmax(240px, 1.2fr) minmax(200px, 1fr) minmax(260px, 1.5fr);
   gap: 12px 18px;
+}
+
+.new-app-grid.compact .half input {
+  max-width: 180px;
 }
 
 .new-app-form input,
@@ -447,6 +451,11 @@ th {
 
 .new-app-form textarea {
   max-width: none;
+}
+
+.new-app-grid .description-cell {
+  grid-column: 3 / 4;
+  grid-row: 2 / 3;
 }
 
 .new-app-form .help {
@@ -589,6 +598,28 @@ th {
 
 .detail-span {
   grid-column: 1 / -1;
+}
+
+.detail-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.detail-panel {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detail-panel textarea {
+  width: 100%;
+  max-width: none;
+}
+
+.project-meta-grid {
+  margin-bottom: 12px;
 }
 .nav-user {
   color: var(--brand);

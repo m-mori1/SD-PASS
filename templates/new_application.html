@@ -7,7 +7,7 @@
 </div>
 
 <div class="card new-app-form">
-  <form id="newApplicationForm" class="new-app-grid" enctype="multipart/form-data">
+  <form id="newApplicationForm" class="new-app-grid compact" enctype="multipart/form-data">
     <div class="project-field">
       <label for="project">プロジェクト</label>
       <select id="project" name="project" required>
@@ -22,7 +22,7 @@
       </select>
       <div class="help" id="sequenceHint"></div>
     </div>
-    <div>
+    <div class="half">
       <label for="applicant">申請者</label>
       <input
         id="applicant"
@@ -31,9 +31,9 @@
         value="{{ user.name or user.email or '' }}"
         readonly
       >
-      <div class="help">サインイン中のユーザーが自動でセットされます。</div>
+      <div class="help">サインイン中のユーザー名をセットしています。</div>
     </div>
-    <div>
+    <div class="half">
       <label for="applyDate">申請日</label>
       <input id="applyDate" name="requestDate" type="date" readonly>
     </div>
@@ -42,16 +42,16 @@
       <textarea
         id="description"
         name="description"
-        rows="4"
+        rows="3"
         class="wide-textarea"
-        placeholder="申請内容や背景、確認事項などを入力してください。"
+        placeholder="申請内容の概要を入力してください。"
       ></textarea>
     </div>
     <div class="new-app-span">
       <label>
         添付ファイル（最大 {{ max_attachments }} 件）
         <span id="attachmentRequirement" class="inline-note" style="display:none;">
-          ※開発の要件定義では IT 投資起案資料と議事録を添付してください。
+          開発の要件定義では IT 投資起案資料と議事録を添付してください。
         </span>
       </label>
       <div id="attachmentsList" class="attachment-list">
@@ -148,7 +148,7 @@
 
   const updateSequenceHint = (sequence, allowed) => {
     if (!sequence || !sequence.length) {
-      sequenceHint.textContent = "このプロジェクトには申請ステップが定義されていません。";
+      sequenceHint.textContent = "このプロジェクトはオーナー部門のみ設定のため、申請ステップが定義されていません。オーナー部門を追加してください。";
       return;
     }
     if (!allowed || !allowed.length) {
@@ -252,7 +252,7 @@
     try {
       const projects = await fetchJson(projectsApi);
       renderProjectOptions(projects);
-      showMessage("プロジェクトと申請内容を選択し、登録してください。");
+      showMessage("プロジェクトと申請種別を選択し、登録してください。");
     } catch (error) {
       clearSelect(projectSelect, "読み込みに失敗しました");
       projectSelect.disabled = true;
@@ -283,7 +283,7 @@
     }
 
     if (!applicantInput.value.trim()) {
-      showMessage("申請者情報を取得できません。再度サインインしてください。", true);
+      showMessage("申請者の取得に失敗しました。再サインインしてください。", true);
       return;
     }
 
@@ -299,15 +299,16 @@
     formData.set("requestDate", applyDateInput.value);
 
     try {
-      await fetchJson(createApi, {
-        method: "POST",
-        body: formData,
-      });
-      window.location.href = listUrl;
-    } catch (error) {
-      showMessage(error.message, true);
-    }
-  });
+        await fetchJson(createApi, {
+          method: "POST",
+          body: formData,
+        });
+        showMessage(saveModeInput.value === "draft" ? "下書きを保存しました。" : "申請を登録しました。");
+        window.location.href = listUrl;
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    });
 
   saveDraftBtn.addEventListener("click", () => {
     saveModeInput.value = "draft";

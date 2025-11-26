@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime
+import shutil
 from pathlib import Path
 from typing import Iterable, List, Sequence, Set
 
@@ -23,11 +24,12 @@ from werkzeug.utils import secure_filename
 
 from extensions import db
 from models import Application, Project
-from utils.auth import login_required, roles_required
+from utils.auth import login_required, roles_required, user_has_role
 from utils.workflow import (
     APP_TYPES_BY_DEVTYPE,
     WorkflowEntry,
     build_workflow_entries,
+    get_app_type_sequence,
 )
 
 from . import bp
@@ -43,13 +45,21 @@ REJECTED = "却下"
 ATTACHMENT_SEPARATOR = "|"
 ATTACHMENT_REQUIRED_MESSAGE = "\u6dfb\u4ed8\u30d5\u30a1\u30a4\u30eb\u30921\u4ef6\u4ee5\u4e0a\u9078\u629e\u3057\u3066\u304f\u3060\u3055\u3044\u3002"
 
+ROLE_LABELS = {
+    "system_gm": "GM",
+    "system_dm": "DM",
+    "initiative_gm": "GM",
+    "initiative_dm": "DM",
+}
+APPROVED_EVENT_KEYWORDS = ("承認", "完了")
+
 
 def _nulls_last(column):
     return case((column.is_(None), 1), else_=0)
 
 
 def _get_sequence(project: Project) -> Sequence[str]:
-    return APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
+    return get_app_type_sequence(project.dev_type)
 
 
 FINAL_STATUSES = {APPROVED, COMPLETED}
@@ -93,6 +103,34 @@ def _build_workflow_entries_for_project(project: Project, app_type: str) -> List
     return build_workflow_entries(project, app_type, system_codes)
 
 
+def _format_role(role: str) -> str:
+    return ROLE_LABELS.get(role, role)
+
+
+def _workflow_status_label(application: Application, index: int, approved: bool) -> str:
+    status = application.status or ""
+    current_level = application.current_level or 0
+
+    if approved:
+        return "承認済み"
+    if status == DRAFT:
+        return "下書き"
+    if status in {SUBMITTED, PENDING, REMANDED}:
+        if index < current_level:
+            return "承認済み"
+        if index == current_level:
+            return status
+        return "未着手"
+    if status in {APPROVED, COMPLETED}:
+        return "承認済み"
+    if status == REJECTED:
+        if index < current_level:
+            return "承認済み"
+        if index == current_level:
+            return status
+    return status or "未着手"
+
+
 def _editable_statuses() -> Set[str]:
     custom = current_app.config.get("EDITABLE_APPLICATION_STATUSES")
     if custom:
@@ -108,6 +146,25 @@ def _user_can_edit(application: Application) -> bool:
         return True
     applicant = application.applicant or ""
     return applicant and applicant in {(user.get("name") or ""), (user.get("email") or "")}
+
+
+def _user_can_approve(application: Application) -> bool:
+    if application.status not in {PENDING, REMANDED}:
+        return False
+    if not user_has_role("approver"):
+        return False
+    user = session.get("user") or {}
+    if user.get("is_admin"):
+        return True
+    next_actor = (application.next_approver or "").strip()
+    if not next_actor:
+        return False
+    candidates = {
+        (user.get("name") or "").strip(),
+        (user.get("email") or "").strip(),
+    }
+    candidates = {value for value in candidates if value}
+    return next_actor in candidates
 
 
 def _attachment_dir(request_id: str) -> Path:
@@ -166,6 +223,12 @@ def _save_attachments(
         raise
 
     return saved_entries
+
+
+def _remove_attachment_folder(request_id: str) -> None:
+    target = _attachment_dir(request_id)
+    if target.exists():
+        shutil.rmtree(target, ignore_errors=True)
 
 
 def _describe_attachments(application: Application) -> List[dict[str, str]]:
@@ -271,11 +334,73 @@ def application_detail():
         .first_or_404()
     )
     can_edit = _user_can_edit(application) and application.status in _editable_statuses()
+    can_approve = _user_can_approve(application)
+
+    workflow_rows: List[dict] = []
+    if application.project:
+        entries = _build_workflow_entries_for_project(application.project, application.app_type)
+        departments = {dept.code: dept for dept in (application.project.departments or [])}
+        audit_events = list(application.audit_events or [])
+        used_event_ids: Set[int] = set()
+        dept_timestamps: dict[str, str] = {}
+        current_level = application.current_level or 0
+
+        def find_approved_timestamp(name: str | None) -> str:
+            if not name:
+                return ""
+            for event in audit_events:
+                if event.id in used_event_ids:
+                    continue
+                actor = (event.actor or "").strip()
+                if not actor or actor != name.strip():
+                    continue
+                action_text = event.action or ""
+                if any(keyword in action_text for keyword in APPROVED_EVENT_KEYWORDS):
+                    used_event_ids.add(event.id)
+                    return event.timestamp.strftime("%Y-%m-%d %H:%M:%S")
+            return ""
+
+        for idx, entry in enumerate(entries):
+            dept_name = entry.department_name
+            if not dept_name and entry.department_code:
+                dept = departments.get(entry.department_code)
+                if dept:
+                    dept_name = dept.name
+
+            approved_at = find_approved_timestamp(entry.name)
+            if approved_at and entry.department_code:
+                dept_timestamps[entry.department_code] = approved_at
+
+            status_label = _workflow_status_label(application, idx, bool(approved_at))
+            if entry.auto_skip:
+                if idx < current_level:
+                    if not approved_at and entry.department_code:
+                        approved_at = dept_timestamps.get(entry.department_code, approved_at or "")
+                    status_label = "承認済み（スキップ）"
+                elif idx == current_level and not approved_at:
+                    status_label = "未着手"
+
+            workflow_rows.append(
+                {
+                    "sequence": idx,
+                    "is_system": entry.role.startswith("system"),
+                    "dept_label": dept_name or entry.department_code or "-",
+                    "role_label": _format_role(entry.role),
+                    "approver": entry.name or "-",
+                    "status": status_label,
+                    "approved_at": approved_at,
+                }
+            )
+
+        workflow_rows.sort(key=lambda row: (0 if row["is_system"] else 1, row["sequence"]))
+
     return render_template(
         "application_detail.html",
         application=application,
         attachments=_describe_attachments(application),
         can_edit=can_edit,
+        can_approve=can_approve,
+        workflow_rows=workflow_rows,
     )
 
 
@@ -474,7 +599,7 @@ def api_create_application():
         if workflow_entries:
             status = PENDING
             next_approver = workflow_entries[0].name
-            current_dept_idx = workflow_entries[0].department_code
+            current_dept_idx = 0
             current_level = 0
         else:
             status = COMPLETED
@@ -539,6 +664,7 @@ def api_update_application(request_id: str):
         return jsonify({"message": "承認開始後は編集できません。"}), 400
 
     data, files = _parse_payload()
+    action = (data.get("action") or "update").strip().lower()
     description = (data.get("description") or "").strip()
     request_date_raw = (data.get("requestDate") or "").strip()
 
@@ -571,10 +697,46 @@ def api_update_application(request_id: str):
         combined = raw_existing + new_entries
         application.attachment = "\n".join(combined)
 
+    submit_requested = action == "submit"
+    if submit_requested:
+        if application.status not in {DRAFT, REMANDED}:
+            return jsonify({"message": "下書きまたは差戻し状態のみ提出できます。"}), 400
+        workflow_entries = _build_workflow_entries_for_project(application.project, application.app_type)
+        if workflow_entries:
+            application.status = PENDING
+            application.next_approver = workflow_entries[0].name
+            application.current_dept_idx = 0
+            application.current_level = 0
+        else:
+            application.status = COMPLETED
+            application.next_approver = None
+            application.current_dept_idx = None
+            application.current_level = None
+
     db.session.commit()
 
-    flash(f"申請ID「{request_id}」の内容を更新しました。", "success")
+    if submit_requested:
+        flash(f"申請ID「{request_id}」を提出しました。", "success")
+    else:
+        flash(f"申請ID「{request_id}」の内容を更新しました。", "success")
 
     payload = application.to_dict()
     payload["attachments"] = _describe_attachments(application)
     return jsonify(payload)
+
+
+@bp.delete("/api/applications/<string:request_id>")
+@login_required
+@roles_required("applicant", "admin")
+def api_delete_application(request_id: str):
+    application = Application.query.filter(Application.request_id == request_id).first_or_404()
+    if application.status != DRAFT:
+        return jsonify({"message": "下書き状態の申請のみ削除できます。"}), 400
+    if not _user_can_edit(application):
+        return jsonify({"message": "申請者のみ削除できます。"}), 403
+
+    _remove_attachment_folder(request_id)
+    db.session.delete(application)
+    db.session.commit()
+    flash(f"申請ID「{request_id}」を削除しました。", "success")
+    return jsonify({"deleted": True})
