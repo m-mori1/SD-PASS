@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト新規作成</h1>
+<div class="flash-container">
+  <div id="projectCreateFeedback" class="flash flash-info">必要事項を入力して登録してください。</div>
+</div>
+
+<div class="card">
+  <form id="createProjectForm" class="project-form-grid">
+    <!-- 1段目 -->
+    <div>
+      <label for="createFiscalYear">年度</label>
+      <select id="createFiscalYear" required style="max-width: 180px;">
+        <option value="">選択してください</option>
+        <option value="2026年12月期">2026年12月期</option>
+        <option value="2027年12月期">2027年12月期</option>
+        <option value="2028年12月期">2028年12月期</option>
+      </select>
+    </div>
+    <div>
+      <label for="createDevType">開発区分</label>
+      <select id="createDevType" required style="max-width: 200px;">
+        <option value="">選択してください</option>
+        <option value="開発">開発</option>
+        <option value="保守">保守</option>
+        <option value="内製">内製</option>
+      </select>
+    </div>
+    <!-- 2段目 -->
+    <div>
+      <label for="createProjectName">プロジェクト名</label>
+      <input id="createProjectName" type="text" placeholder="例: 基幹システム刷新" required>
+    </div>
+    <div>
+      <label for="createSystem">システム</label>
+      <select id="createSystem" style="max-width: 200px;">
+        <option value="">未選択</option>
+      </select>
+    </div>
+    <!-- 3段目 -->
+    <div>
+      <label for="createSystemOwner">システム担当者</label>
+      <select id="createSystemOwner" style="max-width: 180px;">
+        <option value="">未選択</option>
+      </select>
+    </div>
+    <div>
+      <label for="createReleaseDate">リリース日</label>
+      <input id="createReleaseDate" type="date" required style="max-width: 180px;">
+    </div>
+    <!-- 4段目 -->
+    <div>
+      <label for="createDescription">概要</label>
+      <textarea id="createDescription" rows="3" placeholder="概要を入力してください" style="max-width: 360px;"></textarea>
+    </div>
+    <div>
+      <label for="createDepartments">利用部門（複数選択可）</label>
+      <select id="createDepartments" multiple size="5" required style="max-width: 200px;"></select>
+      <div class="help">Ctrl / Shift キーで複数選択ができます。</div>
+    </div>
+    <div class="project-actions">
+      <button type="submit" class="btn">登録</button>
+      <a class="btn secondary" href="{{ url_for('masters.projects') }}">一覧へ戻る</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const createProjectApi = "{{ url_for('masters.api_create_project') }}";
+const departmentsApi = "{{ url_for('masters.api_list_departments') }}";
+const ownersApi = "{{ url_for('masters.api_list_system_owners') }}";
+const systemsApi = "{{ url_for('masters.api_list_systems') }}";
+const currentUserName = "{{ current_user_name|default('') }}";
+
+const feedback = document.getElementById('projectCreateFeedback');
+const form = document.getElementById('createProjectForm');
+const departmentsSelect = document.getElementById('createDepartments');
+const ownerSelect = document.getElementById('createSystemOwner');
+const systemSelect = document.getElementById('createSystem');
+
+let departments = [];
+let owners = [];
+let systems = [];
+
+const setFeedback = (message, isError = false, isSuccess = false) => {
+  feedback.textContent = message;
+  feedback.classList.remove('flash-error', 'flash-warning', 'flash-info', 'flash-success');
+  if (isSuccess) {
+    feedback.classList.add('flash-success');
+  } else if (isError) {
+    feedback.classList.add('flash-error');
+  } else {
+    feedback.classList.add('flash-info');
+  }
+};
+
+const departmentLabel = (dept) => {
+  if (!dept) return '';
+  return dept.name || '';
+};
+
+const populateSelects = () => {
+  departmentsSelect.innerHTML = departments.length
+    ? departments.map((d) => `<option value="${d.code}">${departmentLabel(d)}</option>`).join('')
+    : '<option value="">登録された部門がありません</option>';
+
+  ownerSelect.innerHTML = ['<option value="">未選択</option>']
+    .concat(owners.map((o) => `<option value="${o.id}">${o.name}</option>`))
+    .join('');
+
+  systemSelect.innerHTML = ['<option value="">未選択</option>']
+    .concat(systems.map((s) => `<option value="${s.id}">${s.name}</option>`))
+    .join('');
+};
+
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const [deptList, ownerList, systemList] = await Promise.all([
+      fetchJson(departmentsApi),
+      fetchJson(ownersApi),
+      fetchJson(systemsApi),
+    ]);
+    departments = deptList || [];
+    owners = ownerList || [];
+    systems = systemList || [];
+    populateSelects();
+    // 年度のデフォルト: 当年の「YYYY年12月期」を選択。なければ追加して選択。
+    const fySelect = document.getElementById('createFiscalYear');
+    const currentYear = new Date().getFullYear();
+    const targetFy = `${currentYear}年12月期`;
+    let matched = false;
+    Array.from(fySelect.options).forEach((opt) => {
+      if (opt.value === targetFy) {
+        opt.selected = true;
+        matched = true;
+      }
+    });
+    if (!matched) {
+      const opt = document.createElement('option');
+      opt.value = targetFy;
+      opt.textContent = targetFy;
+      opt.selected = true;
+      fySelect.insertBefore(opt, fySelect.options[1] || null);
+    }
+    // システム担当者のデフォルト: ログインユーザー名が一致する場合
+    if (currentUserName) {
+      const match = Array.from(ownerSelect.options).find((opt) => opt.text === currentUserName);
+      if (match) {
+        match.selected = true;
+      }
+    }
+    setFeedback('入力後「登録」を押してください。', false, false);
+  } catch (error) {
+    setFeedback(error.message || '初期データの取得に失敗しました。', true, false);
+  }
+});
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const fiscalYear = document.getElementById('createFiscalYear').value.trim();
+  const devType = document.getElementById('createDevType').value;
+  const name = document.getElementById('createProjectName').value.trim();
+  const releaseDate = document.getElementById('createReleaseDate').value;
+  const description = document.getElementById('createDescription').value.trim();
+  const systemOwnerId = ownerSelect.value ? Number(ownerSelect.value) : null;
+  const systemId = systemSelect.value ? Number(systemSelect.value) : null;
+  const departmentCodes = Array.from(departmentsSelect.selectedOptions).map((opt) => opt.value);
+
+  if (!fiscalYear || !devType || !name || !releaseDate || departmentCodes.length === 0) {
+    setFeedback('年度・開発区分・名称・リリース日・利用部門は必須です。', true);
+    return;
+  }
+
+  try {
+    await fetchJson(createProjectApi, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fiscalYear,
+        devType,
+        name,
+        description,
+        releaseDate,
+        createdOn: new Date().toISOString().split('T')[0],
+        departmentCodes,
+        systemOwnerId,
+        systemId,
+      }),
+    });
+    setFeedback('登録しました。', false, true);
+    form.reset();
+    Array.from(departmentsSelect.options).forEach((o) => { o.selected = false; });
+  } catch (error) {
+    setFeedback(error.message || '登録に失敗しました。', true, false);
+  }
+});
+</script>
+{% endblock %}
