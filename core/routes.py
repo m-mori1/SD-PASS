@@ -1,20 +1,63 @@
 from flask import render_template, session
+from sqlalchemy.orm import joinedload
 
-from utils.auth import login_required
+from models import Application, Project
+from utils.auth import login_required, roles_required
+from utils.workflow import APP_TYPES_BY_DEVTYPE
 
 from . import bp
 
 
-@bp.route('/')
+FINAL_STATUSES = {"承認済み", "完了"}
+
+
+@bp.route("/")
 @login_required
 def home():
-    user = session.get('user')
-    return render_template('index.html', user=user)
+    user = session.get("user")
+    pending_applications = Application.query.filter(Application.status == "承認待ち").count()
+    draft_applications = Application.query.filter(Application.status == "下書き").count()
+
+    next_todos: list[str] = []
+    projects = (
+        Project.query.options(joinedload(Project.applications))
+        .order_by(Project.code.asc())
+        .all()
+    )
+    for project in projects:
+        sequence = APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
+        if not sequence:
+            continue
+        apps = project.applications or []
+        # 進行中があれば次ToDoは提示しない
+        if any(app.status not in FINAL_STATUSES for app in apps):
+            continue
+        done_types = {app.app_type for app in apps if app.status in FINAL_STATUSES}
+        next_step = next((step for step in sequence if step not in done_types), None)
+        if next_step:
+            next_todos.append(f"{project.name} の「{next_step}」を申請してください。")
+        if len(next_todos) >= 2:
+            break
+
+    stats = {
+        "pending_applications": pending_applications,
+        "draft_applications": draft_applications,
+        "pending_approvals": pending_applications,
+        "next_todos": next_todos,
+    }
+    return render_template("index.html", user=user, stats=stats)
 
 
-@bp.route('/knowledge')
+@bp.route("/knowledge")
 @login_required
 def knowledge():
-    user = session.get('user')
-    return render_template('knowledge.html', user=user)
+    user = session.get("user")
+    return render_template("knowledge.html", user=user)
 
+
+@bp.route("/system-specs")
+@login_required
+@roles_required("admin", "system_owner")
+def system_specs():
+    user = session.get("user")
+    return render_template("system_specs.html", user=user)

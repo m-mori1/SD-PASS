@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% set dashboard = stats or {} %}
+{% set pending_applications = dashboard.pending_applications if dashboard else 0 %}
+{% set draft_applications = dashboard.draft_applications if dashboard else 0 %}
+{% set pending_approvals = dashboard.pending_approvals if dashboard else 0 %}
+{% set next_todos = dashboard.next_todos if dashboard else [] %}
+{% set is_admin = user_has_role('admin') %}
+{% set is_approver = user_has_role('approver') %}
+{% set is_applicant = user_has_role('applicant') %}
+{% set is_system_owner = user_has_role('system_owner') %}
+{% set show_basic_only = (is_applicant or is_system_owner) and not (is_admin or is_approver) %}
+{% set is_combo = is_admin or (is_approver and (is_applicant or is_system_owner)) %}
+
 <style>
   .dashboard-grid {
     display: grid;
@@ -22,71 +34,183 @@
   .dashboard-card h2 {
     font-size: 18px;
     color: #0b4f84;
-    display: flex;
-    align-items: center;
-    gap: 8px;
     margin-bottom: 8px;
   }
   .dashboard-card p {
     color: #4b5563;
     font-size: 14px;
-    margin: 0;
+    margin: 0 0 4px 0;
   }
   .dashboard-card .actions {
     margin-top: 16px;
     display: flex;
     justify-content: flex-end;
   }
+  .dashboard-count-link {
+    color: #0b4f84;
+    text-decoration: none;
+  }
+  .dashboard-count-link:hover {
+    text-decoration: underline;
+  }
+  .todo-card {
+    color: #b91c1c;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .todo-card ul {
+    margin: 0;
+    padding-left: 16px;
+  }
+  .todo-card li {
+    list-style: none;
+    position: relative;
+    padding-left: 12px;
+    white-space: normal;
+  }
+  .todo-card li::before {
+    content: "・";
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
 </style>
 
 <div class="space-y-6">
   <div>
     <h1 style="margin:0 0 12px 0; font-size:24px; font-weight:600; color:#0b4f84;">ダッシュボード</h1>
-    <p class="hint">よく利用するメニューに素早くアクセスできます。</p>
+    <p class="hint">現在の申請と承認状況を確認できます。</p>
   </div>
 
   <div class="dashboard-grid">
-    <section class="dashboard-card">
+    <section class="dashboard-card todo-card">
       <div>
-        <h2>申請一覧</h2>
-        <p>最新の申請状況の確認や、CSV エクスポートができます。</p>
-      </div>
-      <div class="actions">
-        <a class="btn" href="{{ url_for('applications.list_applications') }}">開く</a>
+        <h2>次のToDo</h2>
+        {% if next_todos %}
+          <ul>
+            {% for todo in next_todos %}
+              <li>{{ todo }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p style="margin:0;">現在、次に進める申請はありません。</p>
+        {% endif %}
       </div>
     </section>
 
-    <section class="dashboard-card">
-      <div>
-        <h2>承認待ち一覧</h2>
-        <p>担当者別に絞り込み、承認待ち案件を確認できます。</p>
-      </div>
-      <div class="actions">
-        <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
-      </div>
-    </section>
-
-    <section class="dashboard-card">
-      <div>
-        <h2>ショートカット</h2>
-        <p>
-          <a href="{{ url_for('applications.new_application') }}">新規申請</a> /
-          <a href="{{ url_for('masters.projects') }}">プロジェクトマスタ</a> /
-          <a href="{{ url_for('masters.departments') }}">部門マスタ</a> /
-          <a href="{{ url_for('masters.system_owners') }}">システム担当者</a>
-        </p>
-      </div>
-    </section>
-
-    <section class="dashboard-card">
-      <div>
-        <h2>監査メニュー</h2>
-        <p>年度で絞り込んだ承認完了一覧を参照し、CSV を作成できます。</p>
-      </div>
-      <div class="actions">
-        <a class="btn" href="{{ url_for('completed.completed_list') }}">承認完了一覧へ</a>
-      </div>
-    </section>
+    {% if show_basic_only %}
+      <section class="dashboard-card">
+        <div>
+          <h2>申請一覧</h2>
+          <p>
+            申請中:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('applications.list_applications') }}?status=承認待ち">
+                {{ pending_applications }}
+              </a>
+            </strong>
+            件 /
+            下書き:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('applications.list_applications') }}?status=下書き">
+                {{ draft_applications }}
+              </a>
+            </strong>
+            件
+          </p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('applications.list_applications') }}">開く</a>
+        </div>
+      </section>
+      <section class="dashboard-card">
+        <div>
+          <h2>利用ガイド</h2>
+          <p>申請フローや操作手順を確認できます。</p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('core.knowledge') }}">開く</a>
+        </div>
+      </section>
+    {% elif is_approver and not (is_applicant or is_system_owner or is_admin) %}
+      <section class="dashboard-card">
+        <div>
+          <h2>承認待ち一覧</h2>
+          <p>
+            承認待ち件数:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('approvals.pending') }}">
+                {{ pending_approvals }}
+              </a>
+            </strong>
+            件
+          </p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
+        </div>
+      </section>
+      <section class="dashboard-card">
+        <div>
+          <h2>利用ガイド</h2>
+        <p>承認手順や注意点を確認できます。</p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('core.knowledge') }}">開く</a>
+        </div>
+      </section>
+    {% elif is_combo %}
+      <section class="dashboard-card">
+        <div>
+          <h2>申請一覧</h2>
+          <p>
+            申請中:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('applications.list_applications') }}?status=承認待ち">
+                {{ pending_applications }}
+              </a>
+            </strong>
+            件 /
+            下書き:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('applications.list_applications') }}?status=下書き">
+                {{ draft_applications }}
+              </a>
+            </strong>
+            件
+          </p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('applications.list_applications') }}">開く</a>
+        </div>
+      </section>
+      <section class="dashboard-card">
+        <div>
+          <h2>承認待ち一覧</h2>
+          <p>
+            承認待ち件数:
+            <strong>
+              <a class="dashboard-count-link" href="{{ url_for('approvals.pending') }}">
+                {{ pending_approvals }}
+              </a>
+            </strong>
+            件
+          </p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
+        </div>
+      </section>
+      <section class="dashboard-card">
+        <div>
+          <h2>利用ガイド</h2>
+          <p>申請フローや承認手順を確認できます。</p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="{{ url_for('core.knowledge') }}">開く</a>
+        </div>
+      </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

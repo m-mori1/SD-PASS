@@ -3,13 +3,14 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Iterable, List, Sequence
 
-from flask import abort, current_app, jsonify, redirect, render_template, request, url_for
-from sqlalchemy import create_engine, text
+from flask import abort, current_app, jsonify, redirect, render_template, request, session, url_for
+from sqlalchemy import create_engine, or_, text
 from sqlalchemy.orm import joinedload
 
 from extensions import db
-from models import Department, Project, SystemOwner
-from utils.auth import login_required
+from models import Application, Department, Project, System, SystemOwner
+from utils.auth import login_required, user_has_role
+from utils.workflow import APP_TYPES_BY_DEVTYPE
 from . import bp
 
 
@@ -91,6 +92,12 @@ def _load_system_owner(owner_id: int | None) -> SystemOwner | None:
     return SystemOwner.query.filter(SystemOwner.id == owner_id).first()
 
 
+def _load_system(system_id: int | None) -> System | None:
+    if system_id is None:
+        return None
+    return System.query.filter(System.id == system_id).first()
+
+
 def _get_department_engine():
     global _external_department_engine, _external_department_uri
     uri = current_app.config.get("DEPARTMENT_DB_URI")
@@ -132,7 +139,18 @@ def _fetch_external_departments():
 @bp.route("/projects")
 @login_required
 def projects():
-    return render_template("projects.html")
+    can_edit = user_has_role("system_owner") or user_has_role("admin")
+    return render_template("projects.html", can_edit=can_edit)
+
+
+@bp.route("/projects/new")
+@login_required
+def project_new():
+    can_edit = user_has_role("system_owner") or user_has_role("admin")
+    if not can_edit:
+        return redirect(url_for("masters.projects"))
+    user = session.get("user") or {}
+    return render_template("project_new.html", can_edit=can_edit, current_user_name=user.get("name", ""))
 
 
 @bp.route("/projects/detail")
@@ -202,6 +220,13 @@ def api_list_system_owners():
     return jsonify([owner.to_dict() for owner in owners])
 
 
+@bp.get("/api/systems")
+@login_required
+def api_list_systems():
+    systems = System.query.order_by(System.name.asc()).all()
+    return jsonify([{"id": s.id, "name": s.name, "description": s.description} for s in systems])
+
+
 @bp.post("/api/system_owners")
 @login_required
 def api_create_system_owner():
@@ -249,23 +274,68 @@ def api_update_system_owner(owner_id: int):
 def api_delete_system_owner(owner_id: int):
     owner = SystemOwner.query.filter(SystemOwner.id == owner_id).first_or_404()
     if owner.projects:
-        return _json_error("この担当者が紐づくプロジェクトが存在するため削除できません。", 409)
+        return _json_error("この担当者に紐づくプロジェクトが存在するため削除できません。", 409)
     db.session.delete(owner)
     db.session.commit()
     return ("", 204)
 
 
+FINAL_STATUSES = {"承認済み", "完了"}
+
+
+def _project_has_open_steps(project: Project) -> bool:
+    sequence = APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
+    if not sequence:
+        return True
+
+    existing = {
+        row[0]
+        for row in Application.query.with_entities(Application.app_type, Application.status)
+        .filter(Application.project_id == project.id, Application.status.in_(FINAL_STATUSES))
+        .all()
+        if row[0]
+    }
+    return any(app_type not in existing for app_type in sequence)
+
+
 @bp.get("/api/projects")
 @login_required
 def api_list_projects():
+    available_only = request.args.get("available") == "1"
+    final_statuses = ("承認済み", "完了")
+
     projects = (
         Project.query.options(
             joinedload(Project.departments),
             joinedload(Project.system_owner),
+            joinedload(Project.system),
+            joinedload(Project.applications),
         )
-        .order_by(Project.code.asc())
-        .all()
     )
+    projects = projects.order_by(Project.code.asc()).all()
+
+    if available_only:
+        filtered = []
+        for project in projects:
+            sequence = APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
+            apps = project.applications or []
+            # 進行中があれば候補に含める
+            if any(app.status not in final_statuses for app in apps):
+                filtered.append(project)
+                continue
+            # 必要ステップが未消化なら候補に含める
+            if sequence:
+                done_types = {app.app_type for app in apps if app.status in final_statuses}
+                missing = any(step not in done_types for step in sequence)
+                if missing:
+                    filtered.append(project)
+                    continue
+                # 全ステップ完了なら除外
+            else:
+                # シーケンス定義が無ければ除外しない
+                filtered.append(project)
+        projects = filtered
+
     return jsonify([project.to_dict() for project in projects])
 
 
@@ -276,6 +346,7 @@ def api_get_project(code: str):
         Project.query.options(
             joinedload(Project.departments),
             joinedload(Project.system_owner),
+            joinedload(Project.system),
         )
         .filter(Project.code == code)
         .first_or_404()
@@ -296,6 +367,7 @@ def api_create_project():
     created_on_raw = (data.get("createdOn") or "").strip()
     department_codes = data.get("departmentCodes") or []
     owner_id = data.get("systemOwnerId")
+    system_id = data.get("systemId")
     explicit_code = (data.get("code") or "").strip()
 
     if not fiscal_year or not dev_type or not name or not release_date_raw:
@@ -316,6 +388,10 @@ def api_create_project():
     if owner_id and not owner:
         return _json_error("指定されたシステム担当者が存在しません。", 404)
 
+    system = _load_system(system_id)
+    if system_id and not system:
+        return _json_error("指定されたシステムが存在しません。", 404)
+
     code = explicit_code or _generate_project_code(fiscal_year, dev_type)
     if Project.query.filter(Project.code == code).first():
         return _json_error(f"プロジェクトコード {code} は既に登録されています。", 409)
@@ -331,6 +407,7 @@ def api_create_project():
     )
     project.departments = departments
     project.system_owner = owner
+    project.system = system
     project.owner = owner.name if owner else (data.get("owner") or "").strip() or None
 
     db.session.add(project)
@@ -356,6 +433,7 @@ def api_update_project(code: str):
     release_date_raw = (data.get("releaseDate") or "").strip()
     department_codes = data.get("departmentCodes") or []
     owner_id = data.get("systemOwnerId")
+    system_id = data.get("systemId")
 
     if not name or not release_date_raw:
         return _json_error("名称とリリース日は必須です。")
@@ -374,11 +452,16 @@ def api_update_project(code: str):
     if owner_id and not owner:
         return _json_error("指定されたシステム担当者が存在しません。", 404)
 
+    system = _load_system(system_id)
+    if system_id and not system:
+        return _json_error("指定されたシステムが存在しません。", 404)
+
     project.name = name
     project.description = description or None
     project.release_date = release_date
     project.departments = departments
     project.system_owner = owner
+    project.system = system
     project.owner = owner.name if owner else (data.get("owner") or "").strip() or None
     db.session.commit()
     return jsonify(project.to_dict())

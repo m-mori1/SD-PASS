@@ -1,50 +1,54 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">申請詳細</h1>
-<p class="hint">申請内容と承認履歴を表示します。</p>
+<h1 class="page-title" style="font-size:22px; color:#0b4f84;">申請詳細</h1>
+<p class="hint" id="detailFeedback" style="margin-top:4px; font-size:15px; color:#6b7280;">申請内容と承認履歴を確認できます。</p>
+
+{% if can_edit %}
+<div class="actions" style="justify-content:flex-end; margin-bottom:8px;">
+  <a class="btn" href="{{ url_for('applications.edit_application', request_id=application.request_id) }}">内容を編集</a>
+</div>
+{% endif %}
+
+{% if can_approve %}
+<div class="card" style="padding:12px; margin-bottom:12px;">
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+    <span class="hint" style="margin:0; font-size:14px; color:#1f2937;">承認待ちの申請です。処理を選択してください。</span>
+    <div class="actions" style="gap:8px; margin:0;">
+      <button class="btn" id="approveBtn">承認</button>
+      <button class="btn secondary" id="remandBtn">差戻し</button>
+      <button class="btn secondary danger" id="rejectBtn">却下</button>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 <div class="card detail-card">
   <div class="detail-grid">
+    <div><label>申請ID</label><input type="text" value="{{ application.request_id }}" readonly></div>
+    <div><label>プロジェクトID</label><input type="text" value="{{ application.project.code if application.project else '' }}" readonly></div>
+    <div><label>プロジェクト名</label><input type="text" value="{{ application.project.name if application.project else '' }}" readonly></div>
+    <div><label>申請種別</label><input type="text" value="{{ application.app_type }}" readonly></div>
+    <div><label>申請者</label><input type="text" value="{{ application.applicant }}" readonly></div>
+    <div><label>申請日</label><input type="text" value="{{ application.request_date.strftime('%Y-%m-%d') if application.request_date else '' }}" readonly></div>
+    <div><label>ステータス</label><input type="text" value="{{ application.status }}" readonly></div>
+    <div><label>次承認者</label><input type="text" value="{{ application.next_approver or '' }}" readonly></div>
+    <div><label>概要</label><textarea rows="3" readonly>{{ application.description or '' }}</textarea></div>
     <div>
-      <label>申請ID</label>
-      <input type="text" value="{{ application.request_id }}" readonly>
-    </div>
-    <div>
-      <label>ステータス</label>
-      <input type="text" value="{{ application.status }}" readonly>
-    </div>
-    <div>
-      <label>ドキュメント名</label>
-      <input type="text" value="{{ application.doc_name }}" readonly>
-    </div>
-    <div>
-      <label>プロジェクト</label>
-      <input type="text" value="{{ application.project.code if application.project else '' }}" readonly>
-    </div>
-    <div>
-      <label>申請種別</label>
-      <input type="text" value="{{ application.app_type }}" readonly>
-    </div>
-    <div>
-      <label>申請者</label>
-      <input type="text" value="{{ application.applicant }}" readonly>
-    </div>
-    <div>
-      <label>申請日</label>
-      <input type="text" value="{{ application.request_date.strftime('%Y-%m-%d') if application.request_date else '' }}" readonly>
-    </div>
-    <div>
-      <label>次承認者</label>
-      <input type="text" value="{{ application.next_approver or '' }}" readonly>
-    </div>
-    <div class="detail-span">
-      <label>備考</label>
-      <textarea rows="3" readonly>{{ application.description or '' }}</textarea>
-    </div>
-    <div>
-      <label>添付ファイル名</label>
-      <input type="text" value="{{ application.attachment or '' }}" readonly>
+      <label>添付ファイル</label>
+      {% if attachments %}
+        <ul class="notice-list" style="padding-left:18px; margin:0;">
+          {% for file in attachments %}
+            <li>
+              <a href="{{ url_for('applications.download_attachment', request_id=application.request_id, index=loop.index) }}" style="display:inline-block; min-width:50ch; white-space:nowrap;">
+                {{ file.label }}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="hint" style="margin:6px 0 0 0;">添付ファイルは登録されていません。</p>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -53,38 +57,19 @@
 <div class="card detail-card">
   <h2 style="margin:0 0 10px 0; font-size:18px; color:#0b4f84;">プロジェクト情報</h2>
   <div class="detail-grid">
+    <div><label>年度</label><input type="text" value="{{ application.project.fiscal_year }}" readonly></div>
+    <div><label>開発区分</label><input type="text" value="{{ application.project.dev_type }}" readonly></div>
+    <div><label>リリース日</label><input type="text" value="{{ application.project.release_date.strftime('%Y-%m-%d') if application.project.release_date else '' }}" readonly></div>
+    <div><label>システム担当者</label><input type="text" value="{{ application.project.system_owner.name if application.project.system_owner else application.project.owner or '' }}" readonly></div>
     <div>
-      <label>名称</label>
-      <input type="text" value="{{ application.project.name }}" readonly>
-    </div>
-    <div>
-      <label>開発区分</label>
-      <input type="text" value="{{ application.project.dev_type }}" readonly>
-    </div>
-    <div>
-      <label>年度</label>
-      <input type="text" value="{{ application.project.fiscal_year }}" readonly>
-    </div>
-    <div>
-      <label>リリース日</label>
-      <input type="text" value="{{ application.project.release_date.strftime('%Y-%m-%d') if application.project.release_date else '' }}" readonly>
-    </div>
-    <div>
-      <label>システム担当者</label>
-      <input type="text" value="{{ application.project.system_owner.name if application.project.system_owner else application.project.owner or '' }}" readonly>
-    </div>
-    <div class="detail-span">
       <label>利用部門</label>
       {% set ns = namespace(labels=[]) %}
       {% for dept in application.project.departments %}
-        {% set _ = ns.labels.append(dept.code ~ ' ' ~ dept.name) %}
+        {% set _ = ns.labels.append(dept.name) %}
       {% endfor %}
       <textarea rows="2" readonly>{{ ns.labels | join(' / ') }}</textarea>
     </div>
-    <div class="detail-span">
-      <label>概要</label>
-      <textarea rows="4" readonly>{{ application.project.description or '' }}</textarea>
-    </div>
+    <div><label>概要</label><textarea rows="3" readonly>{{ application.project.description or '' }}</textarea></div>
   </div>
 </div>
 {% endif %}
@@ -92,31 +77,28 @@
 <div class="card detail-card">
   <div class="actions" style="justify-content: space-between; margin-bottom: 8px;">
     <h2 style="margin:0; font-size:18px; color:#0b4f84;">承認履歴</h2>
-    <button id="auditCsvBtn" class="btn secondary">CSV 出力</button>
   </div>
   <table id="auditTable" class="table-nowrap">
     <thead>
       <tr>
         <th style="width:180px;">日時</th>
         <th style="width:150px;">アクション</th>
-        <th style="width:150px;">実施者</th>
-        <th>メモ</th>
+        <th style="width:150px;">担当者</th>
+        <th>備考</th>
       </tr>
     </thead>
     <tbody>
       {% if application.audit_events %}
         {% for event in application.audit_events %}
           <tr>
-            <td>{{ event.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td>{{ (event.timestamp + timedelta(hours=9)).strftime('%Y-%m-%d %H:%M:%S') }}</td>
             <td>{{ event.action }}</td>
             <td>{{ event.actor or '' }}</td>
             <td class="td-truncate" title="{{ event.note or '' }}">{{ event.note or '' }}</td>
           </tr>
         {% endfor %}
       {% else %}
-        <tr>
-          <td colspan="4" style="text-align:center; padding:12px; color:#6b7280;">承認履歴はまだありません。</td>
-        </tr>
+        <tr><td colspan="4" style="text-align:center; padding:12px; color:#6b7280;">承認履歴はありません。</td></tr>
       {% endif %}
     </tbody>
   </table>
@@ -124,9 +106,47 @@
 {% endblock %}
 
 {% block scripts %}
+{% if can_approve %}
 <script>
-  document.getElementById("auditCsvBtn").addEventListener("click", () => {
-    exportTableToCSV("#auditTable", "application_audit.csv");
-  });
+  (function() {
+    const approveUrl = "{{ url_for('approvals.api_approve', request_id=application.request_id) }}";
+    const remandUrl = "{{ url_for('approvals.api_remand', request_id=application.request_id) }}";
+    const rejectUrl = "{{ url_for('approvals.api_reject', request_id=application.request_id) }}";
+    const feedback = document.getElementById("detailFeedback");
+
+    const showMsg = (msg, isError=false) => {
+      feedback.textContent = msg;
+      feedback.style.fontSize = "15px";
+      feedback.style.fontWeight = "600";
+      feedback.style.color = isError ? "#dc2626" : "#166534";
+      feedback.style.padding = "8px 12px";
+      feedback.style.borderRadius = "6px";
+      feedback.style.border = isError ? "1px solid #dc2626" : "1px solid #22c55e";
+      feedback.style.backgroundColor = isError ? "#fef2f2" : "#ecfdf3";
+    };
+
+    const postAction = async (url, okMessage) => {
+      try {
+        const res = await fetch(url, { method: "POST" });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.message || res.statusText);
+        }
+        showMsg(okMessage);
+        setTimeout(() => location.reload(), 400);
+      } catch (err) {
+        showMsg(err.message || "操作に失敗しました。", true);
+      }
+    };
+
+    const approveBtn = document.getElementById("approveBtn");
+    const remandBtn = document.getElementById("remandBtn");
+    const rejectBtn = document.getElementById("rejectBtn");
+
+    if (approveBtn) approveBtn.addEventListener("click", () => postAction(approveUrl, "承認しました。"));
+    if (remandBtn) remandBtn.addEventListener("click", () => postAction(remandUrl, "差戻しました。"));
+    if (rejectBtn) rejectBtn.addEventListener("click", () => postAction(rejectUrl, "却下しました。"));
+  })();
 </script>
+{% endif %}
 {% endblock %}
