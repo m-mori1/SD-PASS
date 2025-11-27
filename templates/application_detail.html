@@ -2,7 +2,7 @@
 
 {% block content %}
 <h1 class="page-title" style="font-size:22px; color:#0b4f84;">申請詳細</h1>
-<p class="hint" id="detailFeedback">申請内容と承認履歴を確認できます。</p>
+<p class="hint" id="detailFeedback" style="margin-top:4px; font-size:15px; color:#6b7280;">申請内容と承認履歴を確認できます。</p>
 
 {% if can_edit %}
 <div class="actions" style="justify-content:flex-end; margin-bottom:8px;">
@@ -91,7 +91,7 @@
       {% if application.audit_events %}
         {% for event in application.audit_events %}
           <tr>
-            <td>{{ event.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td>{{ (event.timestamp + timedelta(hours=9)).strftime('%Y-%m-%d %H:%M:%S') }}</td>
             <td>{{ event.action }}</td>
             <td>{{ event.actor or '' }}</td>
             <td class="td-truncate" title="{{ event.note or '' }}">{{ event.note or '' }}</td>
@@ -116,7 +116,13 @@
 
     const showMsg = (msg, isError=false) => {
       feedback.textContent = msg;
-      feedback.style.color = isError ? "#dc2626" : "#6b7280";
+      feedback.style.fontSize = "15px";
+      feedback.style.fontWeight = "600";
+      feedback.style.color = isError ? "#dc2626" : "#166534";
+      feedback.style.padding = "8px 12px";
+      feedback.style.borderRadius = "6px";
+      feedback.style.border = isError ? "1px solid #dc2626" : "1px solid #22c55e";
+      feedback.style.backgroundColor = isError ? "#fef2f2" : "#ecfdf3";
     };
 
     const postAction = async (url, okMessage) => {

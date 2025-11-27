@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import shutil
 from pathlib import Path
 from typing import Iterable, List, Sequence, Set
@@ -401,6 +401,7 @@ def application_detail():
         can_edit=can_edit,
         can_approve=can_approve,
         workflow_rows=workflow_rows,
+        timedelta=timedelta,
     )
 
 

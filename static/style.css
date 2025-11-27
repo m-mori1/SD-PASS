@@ -292,11 +292,16 @@ td {
 
 th {
   background: var(--thead);
+  text-align: center;
 }
 
 .table-nowrap th,
 .table-nowrap td {
   white-space: nowrap;
+}
+
+.table-nowrap td {
+  text-align: left;
 }
 
 .col-id { width: 120px; }

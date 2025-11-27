@@ -8,7 +8,7 @@ from utils.auth import login_required, roles_required
 from utils.workflow import build_workflow_entries
 from . import bp
 
-# ステータス（日本語）
+# ステータス
 PENDING = "承認待ち"
 APPROVED = "承認済み"
 COMPLETED = "完了"
@@ -29,11 +29,7 @@ ROLE_LABEL = {
 def pending():
     keyword = (request.args.get("keyword") or "").strip()
 
-    request_date_order = case(
-        (Application.request_date.is_(None), 1),
-        else_=0,
-    )
-
+    request_date_order = case((Application.request_date.is_(None), 1), else_=0)
     user = session.get("user") or {}
 
     query = (
@@ -95,13 +91,6 @@ def _skip_auto_entries(entries, start_index: int) -> int:
     return idx
 
 
-def _rewind_auto_entries(entries, start_index: int) -> int:
-    idx = start_index
-    while idx > 0 and getattr(entries[idx], "auto_skip", False):
-        idx -= 1
-    return idx
-
-
 def _advance_approver(application: Application) -> None:
     entries = _workflow_entries(application)
     if not entries:
@@ -112,13 +101,15 @@ def _advance_approver(application: Application) -> None:
         return
 
     current_idx = application.current_level or 0
-    if current_idx < len(entries):
-        current_entry = entries[current_idx]
-        if current_entry.auto_skip and application.status in {PENDING, REMANDED}:
-            _record_audit(application, "承認（スキップ）", note=current_entry.role)
 
-    idx = current_idx + 1
-    idx = _skip_auto_entries(entries, idx)
+    # 自動スキップ分を履歴に残す
+    skip_idx = current_idx + 1
+    while skip_idx < len(entries) and entries[skip_idx].auto_skip:
+        role_label = ROLE_LABEL.get(entries[skip_idx].role, entries[skip_idx].role)
+        _record_audit(application, f"承認（スキップ：{role_label}）", note=None)
+        skip_idx += 1
+
+    idx = _skip_auto_entries(entries, current_idx + 1)
     if idx >= len(entries):
         application.next_approver = None
         application.status = COMPLETED

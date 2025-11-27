@@ -3,13 +3,13 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Iterable, List, Sequence
 
-from flask import abort, current_app, jsonify, redirect, render_template, request, url_for
+from flask import abort, current_app, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import joinedload
 
 from extensions import db
-from models import Application, Department, Project, SystemOwner
-from utils.auth import login_required
+from models import Application, Department, Project, System, SystemOwner
+from utils.auth import login_required, user_has_role
 from utils.workflow import APP_TYPES_BY_DEVTYPE
 from . import bp
 
@@ -139,7 +139,18 @@ def _fetch_external_departments():
 @bp.route("/projects")
 @login_required
 def projects():
-    return render_template("projects.html")
+    can_edit = user_has_role("system_owner") or user_has_role("admin")
+    return render_template("projects.html", can_edit=can_edit)
+
+
+@bp.route("/projects/new")
+@login_required
+def project_new():
+    can_edit = user_has_role("system_owner") or user_has_role("admin")
+    if not can_edit:
+        return redirect(url_for("masters.projects"))
+    user = session.get("user") or {}
+    return render_template("project_new.html", can_edit=can_edit, current_user_name=user.get("name", ""))
 
 
 @bp.route("/projects/detail")
@@ -209,6 +220,13 @@ def api_list_system_owners():
     return jsonify([owner.to_dict() for owner in owners])
 
 
+@bp.get("/api/systems")
+@login_required
+def api_list_systems():
+    systems = System.query.order_by(System.name.asc()).all()
+    return jsonify([{"id": s.id, "name": s.name, "description": s.description} for s in systems])
+
+
 @bp.post("/api/system_owners")
 @login_required
 def api_create_system_owner():
@@ -256,7 +274,7 @@ def api_update_system_owner(owner_id: int):
 def api_delete_system_owner(owner_id: int):
     owner = SystemOwner.query.filter(SystemOwner.id == owner_id).first_or_404()
     if owner.projects:
-        return _json_error("この担当者が紐づくプロジェクトが存在するため削除できません。", 409)
+        return _json_error("この担当者に紐づくプロジェクトが存在するため削除できません。", 409)
     db.session.delete(owner)
     db.session.commit()
     return ("", 204)
