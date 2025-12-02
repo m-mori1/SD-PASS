@@ -2,6 +2,11 @@
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">ナレッジ</h1>
+<style>
+.faq-list { color:#374151; font-size:14px; line-height:1.6; }
+.faq-list dt { font-weight:700; margin-top:8px; }
+.faq-list dd { margin:4px 0 10px 12px; }
+</style>
 <div class="card">
   <h2>ナレッジ共有</h2>
   <p>システム開発プロセス承認に関する最新情報は社内ポータルの Loop ページにまとめています。</p>
@@ -17,8 +22,72 @@
   <h2>お知らせ</h2>
   <ul class="notice-list">
     <li>2025/09/01: 新規申請画面に警告メッセージを追加しました。</li>
-    <li>2025/08/25: プロジェクトマスタでリリース日入力欄を追加しました。</li>
+    <li>2025/08/25: プロジェクトマスタでリリース予定日入力欄を追加しました。</li>
     <li>2025/08/10: 申請詳細画面で承認履歴が参照できるようになりました。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>承認ルート一覧</h2>
+  <p class="hint" style="margin:4px 0 10px 0;">
+    申請種別ごとの標準ルートです。同一部門で GM と DM が同一人物の場合は DM ステップをスキップし、履歴の備考に「スキップ」と記載されます。
+  </p>
+  <table class="table-nowrap">
+    <thead>
+      <tr>
+        <th style="width:140px;">開発区分</th>
+        <th style="width:200px;">申請種別</th>
+        <th style="width:320px;">承認ルート</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>開発</td>
+        <td>要件定義</td>
+        <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
+      </tr>
+      <tr>
+        <td>開発</td>
+        <td>基本設計</td>
+        <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
+      </tr>
+      <tr>
+        <td>開発</td>
+        <td>開発・結合テスト</td>
+        <td>システムGM → システムDM</td>
+      </tr>
+      <tr>
+        <td>開発</td>
+        <td>受入テスト</td>
+        <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
+      </tr>
+      <tr>
+        <td>開発</td>
+        <td>リリース</td>
+        <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
+      </tr>
+      <tr>
+        <td>保守</td>
+        <td>計画・承認 / 実施・報告</td>
+        <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
+      </tr>
+      <tr>
+        <td>改修</td>
+        <td>計画・承認 / 実施・報告</td>
+        <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="hint" style="margin:10px 0 0 0;">オーナー部門が複数ある場合は、部門ごとに上記順で承認します。</p>
+</div>
+
+<div class="card">
+  <h2>仕様メモ</h2>
+  <ul class="notice-list">
+    <li>開発区分は「開発」「保守」「内製」の3種類です。プロジェクト新規作成・編集・承認ルート定義も同じ区分を使用します。</li>
+    <li>オーナー部門が未選択の場合は <code>SYSTEM_APPROVAL_DEPARTMENT_CODES</code> で設定した部門（システム部門）が自動でオーナー部門になります。</li>
+    <li>申請者とシステム担当者が異なる場合、申請後の最初の承認ステップはシステム担当者に自動で割り当てられます。</li>
+    <li>承認履歴は「日時 / 部門 / 役職 / アクション / 承認者 / 備考」で表示されます。自動スキップされたステップは備考に「スキップ」と記載されます。</li>
   </ul>
 </div>
 
@@ -28,7 +97,7 @@
     <dt>Q. 申請を誤って登録した場合はどうすれば良いですか？</dt>
     <dd>A. 承認前であれば差戻しし、再度申請を行ってください。</dd>
 
-    <dt>Q. リリース日を修正するときに理由入力が必須なのはなぜですか？</dt>
+    <dt>Q. リリース予定日を修正するときに理由入力が必須なのはなぜですか？</dt>
     <dd>A. 監査証跡として残す必要があるためです。</dd>
 
     <dt>Q. 監査法人に提出する資料はどこから出力できますか？</dt>

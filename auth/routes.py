@@ -14,6 +14,7 @@ from flask import (
 
 from . import bp
 from .msal_client import SCOPES, build_auth_url, build_msal_app
+from models import SystemOwner
 
 STATE_SESSION_KEY = "auth_state"
 POST_LOGIN_REDIRECT_KEY = "post_login_redirect"
@@ -78,10 +79,18 @@ def callback():
         abort(401, description=description)
 
     claims = result.get("id_token_claims") or {}
+    email = claims.get("preferred_username") or ""
+    entra_id = ""
+    if email and "@" in email:
+        entra_id = email.split("@", 1)[0].lower()
+    owner = SystemOwner.query.filter(SystemOwner.entra_id == entra_id).first() if entra_id else None
+
     session["user"] = {
         "name": claims.get("name"),
-        "email": claims.get("preferred_username"),
+        "email": email,
+        "entra_id": entra_id,
         "oid": claims.get("oid"),
+        "is_admin": bool(owner.is_admin) if owner else False,
     }
     session.pop(STATE_SESSION_KEY, None)
 

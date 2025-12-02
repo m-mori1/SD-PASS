@@ -2,7 +2,7 @@
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト詳細</h1>
-<p id="projectDetailFeedback" class="hint">登録されたプロジェクト情報を表示します。</p>
+<p id="projectDetailFeedback" class="hint">登録済みのプロジェクト情報を参照します。</p>
 
 <div class="card detail-card">
   <div class="detail-grid">
@@ -23,6 +23,10 @@
       <input id="fieldName" type="text" readonly>
     </div>
     <div>
+      <label>システム</label>
+      <input id="fieldSystem" type="text" readonly>
+    </div>
+    <div>
       <label>システム担当者</label>
       <input id="fieldOwner" type="text" readonly>
     </div>
@@ -31,21 +35,23 @@
       <input id="fieldCreatedOn" type="text" readonly>
     </div>
     <div>
-      <label>リリース日</label>
+      <label>リリース予定日</label>
       <input id="fieldReleaseDate" type="text" readonly>
     </div>
     <div class="detail-span">
-      <label>利用部門</label>
-      <textarea id="fieldDepartments" rows="2" readonly></textarea>
+      <label>オーナー部門</label>
+      <textarea id="fieldDepartments" rows="4" readonly></textarea>
     </div>
     <div class="detail-span">
       <label>概要</label>
       <textarea id="fieldDescription" rows="4" readonly></textarea>
     </div>
   </div>
-  <div class="actions" style="justify-content:flex-end; margin-top:14px;">
-    <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">編集ページを開く</a>
-  </div>
+  {% if can_edit %}
+    <div class="actions" style="justify-content:flex-end; margin-top:14px;">
+      <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">編集ページへ</a>
+    </div>
+  {% endif %}
 </div>
 {% endblock %}
 
@@ -54,7 +60,6 @@
 const params = new URLSearchParams(window.location.search);
 const projectCode = params.get('code');
 const feedback = document.getElementById('projectDetailFeedback');
-
 const detailApiTemplate = "{{ url_for('masters.api_get_project', code='__CODE__') }}";
 
 const setFeedback = (message, isError = false) => {
@@ -64,7 +69,7 @@ const setFeedback = (message, isError = false) => {
 
 const formatDepartments = (departments) => {
   if (!departments || !departments.length) return '';
-  return departments.map((dept) => (dept.name ? `${dept.code} ${dept.name}` : dept.code)).join(' / ');
+  return departments.map((dept) => (dept.name || '')).filter(Boolean).join('\n');
 };
 
 const populate = (project) => {
@@ -72,7 +77,8 @@ const populate = (project) => {
   document.getElementById('fieldFiscalYear').value = project.fiscalYear || '';
   document.getElementById('fieldDevType').value = project.devType || '';
   document.getElementById('fieldName').value = project.name || '';
-  const owner = project.systemOwner ? `${project.systemOwner.entraId || ''} ${project.systemOwner.name || ''}`.trim() : (project.owner || '');
+  document.getElementById('fieldSystem').value = project.system ? (project.system.name || '') : '';
+  const owner = project.systemOwner ? (project.systemOwner.name || '') : (project.owner || '');
   document.getElementById('fieldOwner').value = owner;
   document.getElementById('fieldCreatedOn').value = project.createdOn || '';
   document.getElementById('fieldReleaseDate').value = project.releaseDate || '';
@@ -90,7 +96,7 @@ const loadProject = async () => {
   try {
     const project = await fetchJson(detailApi);
     populate(project);
-    setFeedback('プロジェクト情報を表示しています。');
+    setFeedback('プロジェクト情報を取得しました。');
   } catch (error) {
     setFeedback(error.message || 'プロジェクト情報の取得に失敗しました。', true);
   }

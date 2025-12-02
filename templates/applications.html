@@ -1,12 +1,13 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">申請一覧</h1>
+<p class="hint">申請中: {{ pending_count }} 件 / 下書き: {{ draft_count }} 件</p>
 <p id="appListFeedback" class="hint"></p>
-<form method="get" class="card" style="margin-bottom:18px;">
-  <div class="grid" style="align-items:flex-end;">
-    <div>
-      <label>状態</label>
+<form method="get" class="card applications-filter" style="margin-bottom:18px;">
+  <div class="filter-row">
+    <div class="status-field">
+      <label>ステータス</label>
       <select name="status">
         <option value="">すべて</option>
         {% for item in statuses %}
@@ -14,15 +15,11 @@
         {% endfor %}
       </select>
     </div>
-    <div>
-      <label>キーワード</label>
-      <input type="text" name="keyword" value="{{ keyword }}" placeholder="ID / ドキュメント名 / 申請者 など">
-    </div>
-    <div style="text-align:right;">
+    <div class="filter-buttons">
       <button type="submit" class="btn secondary">絞り込む</button>
       <a href="{{ url_for('applications.list_applications') }}" class="btn secondary" style="margin-left:8px;">クリア</a>
     </div>
-    <div style="text-align:right;">
+    <div class="filter-actions">
       <a href="{{ url_for('applications.new_application') }}" class="btn">新規申請</a>
     </div>
   </div>
@@ -33,14 +30,13 @@
     <thead>
       <tr>
         <th class="col-id">申請ID</th>
-        <th class="col-doc">ドキュメント名</th>
-        <th class="col-project">プロジェクト</th>
+        <th class="col-project">プロジェクトID</th>
+        <th class="col-doc">プロジェクト名</th>
         <th class="col-type">申請種別</th>
         <th class="col-applicant">申請者</th>
         <th class="col-date">申請日</th>
         <th class="col-status">状態</th>
         <th class="col-approver">次承認者</th>
-        <th class="col-actions">操作</th>
       </tr>
     </thead>
     <tbody>
@@ -50,29 +46,18 @@
             <td class="col-id">
               <a href="{{ url_for('applications.application_detail') }}?id={{ app.request_id }}">{{ app.request_id }}</a>
             </td>
-            <td class="col-doc td-truncate" title="{{ app.doc_name }}">{{ app.doc_name }}</td>
             <td class="col-project td-truncate" title="{{ app.project.code if app.project else '' }}">{{ app.project.code if app.project else '' }}</td>
+            <td class="col-doc td-truncate" title="{{ app.project.name if app.project else app.doc_name }}">{{ app.project.name if app.project else app.doc_name }}</td>
             <td class="col-type td-truncate" title="{{ app.app_type }}">{{ app.app_type }}</td>
             <td class="col-applicant td-truncate" title="{{ app.applicant }}">{{ app.applicant }}</td>
             <td class="col-date cell-nowrap">{{ app.request_date.strftime('%Y-%m-%d') if app.request_date else '' }}</td>
             <td class="col-status">{{ app.status }}</td>
             <td class="col-approver td-truncate" title="{{ app.next_approver or '' }}">{{ app.next_approver or '' }}</td>
-            <td class="col-actions">
-              {% if app.status in ['承認待ち', '差戻し'] %}
-              <div class="table-actions">
-                <button type="button" class="btn secondary" data-action="approve" data-id="{{ app.request_id }}">承認</button>
-                <button type="button" class="btn secondary" data-action="remand" data-id="{{ app.request_id }}">差戻し</button>
-                <button type="button" class="btn danger" data-action="reject" data-id="{{ app.request_id }}">却下</button>
-              </div>
-              {% else %}
-              <span class="muted-text">－</span>
-              {% endif %}
-            </td>
           </tr>
         {% endfor %}
       {% else %}
         <tr>
-          <td colspan="9" style="text-align:center; padding:14px; color:#6b7280;">表示できる申請がありません。</td>
+          <td colspan="8" style="text-align:center; padding:14px; color:#6b7280;">表示できる申請がありません。</td>
         </tr>
       {% endif %}
     </tbody>
@@ -80,54 +65,4 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-<script>
-  document.addEventListener("DOMContentLoaded", () => {
-    const table = document.getElementById("applicationsTable");
-    if (!table) return;
-
-    const feedback = document.getElementById("appListFeedback");
-    const setMessage = (message, isError = false) => {
-      if (!feedback) return;
-      feedback.textContent = message || '';
-      feedback.style.color = isError ? "#dc2626" : "#6b7280";
-    };
-
-    const buildUrl = (action, requestId) => /approvals/api/applications//;
-
-    const actionLabels = {
-      approve: "承認",
-      remand: "差戻し",
-      reject: "却下",
-    };
-
-    table.addEventListener("click", async (event) => {
-      const button = event.target.closest('[data-action]');
-      if (!button) {
-        return;
-      }
-
-      const action = button.dataset.action;
-      const requestId = button.dataset.id;
-      if (!action || !requestId) {
-        return;
-      }
-
-      const label = actionLabels[action] || "操作";
-      if (!confirm(申請ID  をしますか？)) {
-        return;
-      }
-
-      button.disabled = true;
-      try {
-        await fetchJson(buildUrl(action, requestId), { method: "POST" });
-        setMessage(申請ID  をしました。);
-        setTimeout(() => window.location.reload(), 600);
-      } catch (error) {
-        setMessage(error.message, true);
-        button.disabled = false;
-      }
-    });
-  });
-</script>
-{% endblock %}
+{% block scripts %}{% endblock %}

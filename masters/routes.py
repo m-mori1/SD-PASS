@@ -136,6 +136,13 @@ def _fetch_external_departments():
     return departments
 
 
+def _default_owner_department_codes() -> list[str]:
+    codes = current_app.config.get("SYSTEM_APPROVAL_DEPARTMENT_CODES") or []
+    if isinstance(codes, str):
+        codes = [code.strip() for code in codes.split(",") if code.strip()]
+    return list(codes)
+
+
 @bp.route("/projects")
 @login_required
 def projects():
@@ -159,7 +166,8 @@ def project_detail():
     code = request.args.get("code")
     if not code:
         return redirect(url_for("masters.projects"))
-    return render_template("project_detail.html", code=code)
+    can_edit = user_has_role("system_owner") or user_has_role("admin")
+    return render_template("project_detail.html", code=code, can_edit=can_edit)
 
 
 @bp.route("/projects/edit")
@@ -371,7 +379,7 @@ def api_create_project():
     explicit_code = (data.get("code") or "").strip()
 
     if not fiscal_year or not dev_type or not name or not release_date_raw:
-        return _json_error("年度・開発区分・名称・リリース日の入力は必須です。")
+        return _json_error("年度・開発区分・名称・リリース予定日の入力は必須です。")
 
     try:
         release_date = _parse_date(release_date_raw, "releaseDate")
@@ -379,6 +387,9 @@ def api_create_project():
     except ValueError as exc:
         return _json_error(str(exc))
 
+    department_codes = department_codes or _default_owner_department_codes()
+    if not department_codes:
+        return _json_error("オーナー部門が未選択です。設定を確認してください。")
     try:
         departments = _load_departments_for_codes(department_codes)
     except ValueError as exc:
@@ -436,13 +447,16 @@ def api_update_project(code: str):
     system_id = data.get("systemId")
 
     if not name or not release_date_raw:
-        return _json_error("名称とリリース日は必須です。")
+        return _json_error("名称とリリース予定日は必須です。")
 
     try:
         release_date = _parse_date(release_date_raw, "releaseDate")
     except ValueError as exc:
         return _json_error(str(exc))
 
+    department_codes = department_codes or _default_owner_department_codes()
+    if not department_codes:
+        return _json_error("オーナー部門が未選択です。設定を確認してください。")
     try:
         departments = _load_departments_for_codes(department_codes)
     except ValueError as exc:

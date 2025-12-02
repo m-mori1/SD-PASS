@@ -2,7 +2,7 @@
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト編集</h1>
-<p id="projectEditFeedback" class="hint">プロジェクト情報を更新します。関連申請がある場合は削除できません。</p>
+<p id="projectEditFeedback" class="hint">プロジェクト情報を更新できます。関連データがある場合は削除できません。</p>
 
 <div class="card">
   <div class="project-edit-grid">
@@ -23,7 +23,7 @@
       <input id="fieldName" type="text">
     </div>
     <div>
-      <label for="fieldReleaseDate">リリース日</label>
+      <label for="fieldReleaseDate">リリース予定日</label>
       <input id="fieldReleaseDate" type="date">
     </div>
     <div>
@@ -32,9 +32,19 @@
         <option value="">未選択</option>
       </select>
     </div>
+    <div style="display:none;">
+      <label for="fieldSystem">システム</label>
+      <select id="fieldSystem">
+        <option value="">未選択</option>
+      </select>
+    </div>
     <div>
-      <label for="fieldDepartments">利用部門（複数選択可）</label>
-      <select id="fieldDepartments" multiple size="6"></select>
+      <label for="fieldDepartments">オーナー部門（複数選択可）</label>
+      <div style="display:flex; gap:8px; align-items:flex-start;">
+        <select id="fieldDepartments" multiple size="6"></select>
+        <button type="button" class="btn secondary" id="clearEditDepartments">選択解除</button>
+      </div>
+      <div class="help">未選択の場合はシステムDivがオーナー部門となります。</div>
     </div>
     <div class="project-span">
       <label for="fieldDescription">概要</label>
@@ -59,12 +69,16 @@ const updateApiTemplate = "{{ url_for('masters.api_update_project', code='__CODE
 const deleteApiTemplate = "{{ url_for('masters.api_delete_project', code='__CODE__') }}";
 const departmentsApi = "{{ url_for('masters.api_list_departments') }}";
 const ownersApi = "{{ url_for('masters.api_list_system_owners') }}";
+const systemsApi = "{{ url_for('masters.api_list_systems') }}";
 
 const ownerSelect = document.getElementById("fieldOwner");
+const systemSelect = document.getElementById("fieldSystem");
 const departmentsSelect = document.getElementById("fieldDepartments");
+const clearDepartmentsBtn = document.getElementById("clearEditDepartments");
 
 let departments = [];
 let owners = [];
+let systems = [];
 
 const setFeedback = (message, isError = false) => {
   feedback.textContent = message;
@@ -78,7 +92,11 @@ const departmentLabel = (dept) => {
 
 const populateMasterSelects = () => {
   ownerSelect.innerHTML = ['<option value="">未選択</option>']
-    .concat(owners.map((owner) => `<option value="${owner.id}">${owner.entraId} ${owner.name}</option>`))
+    .concat(owners.map((owner) => `<option value="${owner.id}">${owner.name}</option>`))
+    .join("");
+
+  systemSelect.innerHTML = ['<option value="">未選択</option>']
+    .concat(systems.map((s) => `<option value="${s.id}">${s.name}</option>`))
     .join("");
 
   departmentsSelect.innerHTML = departments
@@ -95,6 +113,7 @@ const populateForm = (project) => {
   document.getElementById("fieldDescription").value = project.description || "";
 
   ownerSelect.value = project.systemOwnerId || "";
+  systemSelect.value = project.systemId || "";
   const selectedCodes = project.departmentCodes || [];
   Array.from(departmentsSelect.options).forEach((option) => {
     option.selected = selectedCodes.includes(option.value);
@@ -122,11 +141,19 @@ const saveProject = async () => {
   const releaseDate = document.getElementById("fieldReleaseDate").value;
   const description = document.getElementById("fieldDescription").value.trim();
   const systemOwnerId = ownerSelect.value ? Number(ownerSelect.value) : null;
+  const systemId = systemSelect.value ? Number(systemSelect.value) : null;
   const departmentCodes = Array.from(departmentsSelect.selectedOptions).map((opt) => opt.value);
 
-  if (!name || !releaseDate || departmentCodes.length === 0) {
-    setFeedback("名称・リリース日・利用部門は必須です。", true);
+  if (!name || !releaseDate) {
+    setFeedback("名称・リリース予定日は必須です。", true);
     return;
+  }
+  if (departmentCodes.length === 0) {
+    const ok = window.confirm("システムDivがオーナー部門となりますが、良いですか。");
+    if (!ok) {
+      setFeedback("オーナー部門を選択してください。", true);
+      return;
+    }
   }
 
   const updateApi = updateApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
@@ -140,6 +167,7 @@ const saveProject = async () => {
         releaseDate,
         departmentCodes,
         systemOwnerId,
+        systemId,
       }),
     });
     setFeedback("プロジェクトを更新しました。");
@@ -167,17 +195,30 @@ document.getElementById("deleteProject").addEventListener("click", deleteProject
 
 document.addEventListener("DOMContentLoaded", async () => {
   try {
-    const [deptList, ownerList] = await Promise.all([
+    const [deptList, ownerList, systemList] = await Promise.all([
       fetchJson(departmentsApi),
       fetchJson(ownersApi),
+      fetchJson(systemsApi),
     ]);
-    departments = deptList || [];
+    const filterDepartments = (list) => {
+      return (list || []).filter((dept) => {
+        const name = (dept.name || "").trim().toLowerCase();
+        const code = (dept.code || "").trim().toLowerCase();
+        return name !== "システム" && name !== "system" && !code.startsWith("system");
+      });
+    };
+    departments = filterDepartments(deptList);
     owners = ownerList || [];
+    systems = systemList || [];
     populateMasterSelects();
     await loadProject();
   } catch (error) {
     setFeedback(error.message, true);
   }
+});
+
+clearDepartmentsBtn.addEventListener("click", () => {
+  Array.from(departmentsSelect.options).forEach((o) => { o.selected = false; });
 });
 </script>
 {% endblock %}

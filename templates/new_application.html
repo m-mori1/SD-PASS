@@ -2,65 +2,87 @@
 
 {% block content %}
 <div class="new-app-header">
-  <h1 style="margin:0 0 8px 0; font-size:22px; font-weight:600; color:#0b4f84;">新規申請</h1>
-  <p id="newAppFeedback" class="hint">プロジェクトのドキュメントを申請してください。</p>
+  <h1 class="page-title" style="margin:0;">新規申請</h1>
+  <p id="newAppFeedback" class="hint" style="text-align:left;">プロジェクトと申請種別を選択し、登録してください。</p>
 </div>
 
 <div class="card new-app-form">
-  <form id="newApplicationForm" class="new-app-grid">
-    <div>
+  <form id="newApplicationForm" class="new-app-grid compact" enctype="multipart/form-data">
+    <div class="project-field">
       <label for="project">プロジェクト</label>
-      <select id="project" required>
+      <select id="project" name="project" required style="max-width: 780px; width: 100%;">
         <option value="">読み込み中...</option>
       </select>
-      <div class="help">プロジェクトマスタに登録された案件から選択してください。</div>
+      <div class="help">プロジェクトマスタに登録済みの案件から選択してください。</div>
     </div>
-    <div>
+    <div class="app-type-field">
       <label for="appType">申請種別</label>
-      <select id="appType" required disabled>
+      <select id="appType" name="appType" required disabled style="max-width: 180px; width: 100%;">
         <option value="">プロジェクトを選択してください</option>
       </select>
+      <div class="help" id="sequenceHint"></div>
     </div>
-    <div>
+    <div class="half">
+      <label for="applyDate">申請日</label>
+      <input id="applyDate" name="requestDate" type="date" readonly style="max-width: 180px; width: 100%;">
+    </div>
+    <div class="half">
       <label for="applicant">申請者</label>
       <input
         id="applicant"
+        name="applicant"
         type="text"
-        placeholder="氏名を入力してください"
         value="{{ user.name or user.email or '' }}"
-        {% if user.name or user.email %}readonly{% endif %}
-        required
+        readonly
+        style="max-width: 180px; width: 100%;"
       >
-      <div class="help">ログイン済みの場合は自動で入力されます。</div>
+      <div class="help">サインイン中のユーザー名をセットしています。</div>
     </div>
-    <div>
-      <label for="applyDate">申請日</label>
-      <input id="applyDate" type="date" readonly>
-      <div class="help">画面表示時に当日の日付が設定されます。</div>
+    <div class="half">
+      <label for="systemOwner">システム担当者</label>
+      <input
+        id="systemOwner"
+        type="text"
+        readonly
+        style="max-width: 180px; width: 100%;"
+      >
+      <div class="help">選択したプロジェクトのシステム担当者を表示します。</div>
     </div>
-    <div class="description-cell">
+    <div class="new-app-span description-cell">
       <label for="description">概要</label>
       <textarea
         id="description"
-        rows="4"
+        name="description"
+        rows="3"
         class="wide-textarea"
-        placeholder="申請の背景や補足事項を入力してください。"
+        placeholder="申請内容の概要を入力してください。"
       ></textarea>
     </div>
     <div class="new-app-span">
-      <div class="attachment-header">
-        <label>添付ファイル名（最大5件）</label>
-        <button type="button" class="btn secondary" id="addAttachmentBtn">追加</button>
-      </div>
-      <div id="attachmentList" class="attachment-list">
+      <label>
+        添付ファイル（最大 {{ max_attachments }} 件）
+        <span id="attachmentRequirement" class="inline-note" style="display:none;">
+          開発の要件定義では IT 投資起案資料と議事録を添付してください。
+        </span>
+      </label>
+      <div id="attachmentsList" class="attachment-list">
         <div class="attachment-row">
-          <input type="text" class="attachment-input" placeholder="例：requirements.xlsx">
+          <input
+            type="file"
+            name="attachments"
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.png,.jpg,.jpeg"
+          >
           <button type="button" class="btn secondary remove-attachment" aria-label="添付ファイルを削除">削除</button>
         </div>
       </div>
-      <div class="help">ファイル名のみ記録します。実ファイルは別途保管してください。</div>
+      <div class="attachment-actions">
+        <button type="button" id="addAttachmentBtn" class="btn secondary">添付を追加</button>
+      </div>
+      <div class="help">1 添付につき 1 ファイルを選択してください（最大 {{ max_attachments }} 件）。</div>
     </div>
+    <input type="hidden" name="saveMode" id="saveMode" value="submit">
     <div class="new-app-span actions new-app-actions">
+      <button type="button" class="btn secondary" id="saveDraftBtn">下書き保存</button>
       <button type="submit" class="btn">申請を登録</button>
     </div>
   </form>
@@ -69,19 +91,26 @@
 
 {% block scripts %}
 <script>
-  const projectsApi = "{{ url_for('masters.api_list_projects') }}";
+  const projectsApi = "{{ url_for('masters.api_list_projects') }}?available=1";
   const createApi = "{{ url_for('applications.api_create_application') }}";
   const nextTypesApiTemplate = "{{ url_for('applications.api_next_app_types', project_code='__CODE__') }}";
+  const projectDetailApiTemplate = "{{ url_for('masters.api_get_project', code='__CODE__') }}";
+  const MAX_ATTACHMENTS = {{ max_attachments }};
 
   const feedback = document.getElementById("newAppFeedback");
   const form = document.getElementById("newApplicationForm");
   const projectSelect = document.getElementById("project");
   const appTypeSelect = document.getElementById("appType");
-  const attachmentList = document.getElementById("attachmentList");
-  const addAttachmentBtn = document.getElementById("addAttachmentBtn");
   const applicantInput = document.getElementById("applicant");
-
-  const MAX_ATTACHMENTS = 5;
+  const systemOwnerInput = document.getElementById("systemOwner");
+  const applyDateInput = document.getElementById("applyDate");
+  const attachmentsList = document.getElementById("attachmentsList");
+  const addAttachmentBtn = document.getElementById("addAttachmentBtn");
+  const sequenceHint = document.getElementById("sequenceHint");
+  const saveModeInput = document.getElementById("saveMode");
+  const saveDraftBtn = document.getElementById("saveDraftBtn");
+  const attachmentRequirement = document.getElementById("attachmentRequirement");
+  const listUrl = "{{ url_for('applications.list_applications') }}";
 
   const showMessage = (message, isError = false) => {
     feedback.textContent = message;
@@ -96,12 +125,22 @@
     select.appendChild(option);
   };
 
+  const updateAttachmentRequirement = () => {
+    if (!attachmentRequirement) return;
+    const project = projectSelect.selectedOptions[0];
+    const devType = project ? (project.dataset.devType || "") : "";
+    const appType = appTypeSelect.value || "";
+    const visible = devType === "開発" && appType === "要件定義";
+    attachmentRequirement.style.display = visible ? "inline" : "none";
+  };
+
   const renderProjectOptions = (projects) => {
     if (!projects.length) {
       clearSelect(projectSelect, "登録されたプロジェクトがありません");
       projectSelect.disabled = true;
       clearSelect(appTypeSelect, "プロジェクトがありません");
       appTypeSelect.disabled = true;
+      updateAttachmentRequirement();
       return;
     }
 
@@ -117,6 +156,38 @@
       fragment.appendChild(option);
     });
     projectSelect.appendChild(fragment);
+    updateAttachmentRequirement();
+  };
+
+  const loadProjectDetail = async (code) => {
+    if (!code) {
+      systemOwnerInput.value = "";
+      return;
+    }
+    const detailUrl = projectDetailApiTemplate.replace("__CODE__", encodeURIComponent(code));
+    try {
+      const project = await fetchJson(detailUrl);
+      const ownerName =
+        (project.systemOwner && project.systemOwner.name) ||
+        project.owner ||
+        "";
+      systemOwnerInput.value = ownerName;
+    } catch (error) {
+      systemOwnerInput.value = "";
+      showMessage(error.message, true);
+    }
+  };
+
+  const updateSequenceHint = (sequence, allowed) => {
+    if (!sequence || !sequence.length) {
+      sequenceHint.textContent = "このプロジェクトはオーナー部門のみ設定のため、申請ステップが定義されていません。オーナー部門を追加してください。";
+      return;
+    }
+    if (!allowed || !allowed.length) {
+      sequenceHint.textContent = "すべてのステップを申請済みです。";
+      return;
+    }
+    sequenceHint.textContent = `次に申請できるステップ: ${allowed.join(" / ")}`;
   };
 
   const populateAppTypes = async () => {
@@ -124,41 +195,44 @@
     if (!selected || !selected.value) {
       clearSelect(appTypeSelect, "プロジェクトを選択してください");
       appTypeSelect.disabled = true;
+      sequenceHint.textContent = "";
+      updateAttachmentRequirement();
       return;
     }
 
-    clearSelect(appTypeSelect, "読み込み中...");
-    appTypeSelect.disabled = true;
-
+    const url = nextTypesApiTemplate.replace("__CODE__", encodeURIComponent(selected.value));
     try {
-      const url = nextTypesApiTemplate.replace("__CODE__", encodeURIComponent(selected.value));
-      const data = await fetchJson(url);
-      const allowed = data.allowedTypes || [];
+      const { allowedTypes, sequence } = await fetchJson(url);
+      clearSelect(appTypeSelect, allowedTypes.length ? "選択してください" : "申請できません");
+      updateSequenceHint(sequence, allowedTypes);
 
-      if (!allowed.length) {
-        clearSelect(appTypeSelect, "申請できる種別がありません");
-        showMessage("すべての申請工程が完了しているため、追加の申請はできません。", true);
+      if (!allowedTypes.length) {
+        appTypeSelect.disabled = true;
+        updateAttachmentRequirement();
         return;
       }
 
-      clearSelect(appTypeSelect, "選択してください");
-      allowed.forEach((type) => {
+      appTypeSelect.disabled = false;
+      allowedTypes.forEach((type) => {
         const option = document.createElement("option");
         option.value = type;
         option.textContent = type;
         appTypeSelect.appendChild(option);
       });
-      appTypeSelect.disabled = false;
-      showMessage(`次に申請できる種別：${allowed.join(" / ")}`);
+      updateAttachmentRequirement();
     } catch (error) {
       clearSelect(appTypeSelect, "申請種別の取得に失敗しました");
       appTypeSelect.disabled = true;
+      sequenceHint.textContent = "";
       showMessage(error.message, true);
+      updateAttachmentRequirement();
     }
   };
 
+  const attachmentAccept = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.txt,.png,.jpg,.jpeg";
+
   const updateAttachmentButtons = () => {
-    const rows = attachmentList.querySelectorAll(".attachment-row");
+    const rows = attachmentsList.querySelectorAll(".attachment-row");
     addAttachmentBtn.disabled = rows.length >= MAX_ATTACHMENTS;
     rows.forEach((row) => {
       const removeBtn = row.querySelector(".remove-attachment");
@@ -166,61 +240,67 @@
     });
   };
 
-  const addAttachmentRow = (value = "") => {
-    const rows = attachmentList.querySelectorAll(".attachment-row");
-    if (rows.length >= MAX_ATTACHMENTS) return;
-
+  const addAttachmentInput = () => {
+    const rows = attachmentsList.querySelectorAll(".attachment-row");
+    if (rows.length >= MAX_ATTACHMENTS) {
+      return;
+    }
     const row = document.createElement("div");
     row.className = "attachment-row";
 
     const input = document.createElement("input");
-    input.type = "text";
-    input.className = "attachment-input";
-    input.placeholder = "例：requirements.xlsx";
-    input.value = value;
+    input.type = "file";
+    input.name = "attachments";
+    input.accept = attachmentAccept;
 
-    const removeButton = document.createElement("button");
-    removeButton.type = "button";
-    removeButton.className = "btn secondary remove-attachment";
-    removeButton.setAttribute("aria-label", "添付ファイルを削除");
-    removeButton.textContent = "削除";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn secondary remove-attachment";
+    remove.textContent = "削除";
+    remove.setAttribute("aria-label", "添付ファイルを削除");
 
     row.appendChild(input);
-    row.appendChild(removeButton);
-    attachmentList.appendChild(row);
+    row.appendChild(remove);
+    attachmentsList.appendChild(row);
     updateAttachmentButtons();
   };
 
-  attachmentList.addEventListener("click", (event) => {
-    if (event.target.classList.contains("remove-attachment")) {
-      const rows = attachmentList.querySelectorAll(".attachment-row");
-      if (rows.length === 1) return;
-      event.target.closest(".attachment-row").remove();
-      updateAttachmentButtons();
-    }
+  attachmentsList.addEventListener("click", (event) => {
+    const button = event.target.closest(".remove-attachment");
+    if (!button) return;
+    const rows = attachmentsList.querySelectorAll(".attachment-row");
+    if (rows.length === 1) return;
+    button.closest(".attachment-row").remove();
+    updateAttachmentButtons();
   });
 
   addAttachmentBtn.addEventListener("click", () => {
-    addAttachmentRow("");
+    addAttachmentInput();
   });
 
   document.addEventListener("DOMContentLoaded", async () => {
-    document.getElementById("applyDate").value = todayISO();
+    applyDateInput.value = todayISO();
     updateAttachmentButtons();
     try {
       const projects = await fetchJson(projectsApi);
       renderProjectOptions(projects);
-      showMessage("プロジェクトと申請内容を選択し、登録してください。");
+      showMessage("プロジェクトと申請種別を選択し、登録してください。");
     } catch (error) {
       clearSelect(projectSelect, "読み込みに失敗しました");
       projectSelect.disabled = true;
       showMessage(error.message, true);
     }
+    updateAttachmentRequirement();
   });
 
   projectSelect.addEventListener("change", () => {
+    const code = projectSelect.value;
     populateAppTypes();
+    loadProjectDetail(code);
+    updateAttachmentRequirement();
   });
+
+  appTypeSelect.addEventListener("change", updateAttachmentRequirement);
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -236,46 +316,37 @@
       return;
     }
 
-    const applicant = applicantInput.value.trim();
-    if (!applicant) {
-      showMessage("申請者を入力してください。", true);
+    if (!applicantInput.value.trim()) {
+      showMessage("申請者の取得に失敗しました。再サインインしてください。", true);
       return;
     }
 
-    const attachments = Array.from(attachmentList.querySelectorAll(".attachment-input"))
-      .map((input) => input.value.trim())
-      .filter(Boolean)
-      .slice(0, MAX_ATTACHMENTS)
-      .join("\n");
+    const attachmentInputs = attachmentsList.querySelectorAll('input[type="file"]');
+    const hasFile = Array.from(attachmentInputs).some((input) => input.files && input.files.length > 0);
+    if (!hasFile) {
+      showMessage("添付ファイルは1件以上必須です。", true);
+      return;
+    }
 
-    const payload = {
-      docName: "",
-      projectCode: projectOption.value,
-      appType: appTypeSelect.value,
-      applicant,
-      requestDate: document.getElementById("applyDate").value,
-      description: document.getElementById("description").value.trim(),
-      attachment: attachments,
-    };
+    const formData = new FormData(form);
+    formData.set("projectCode", projectOption.value);
+    formData.set("requestDate", applyDateInput.value);
 
     try {
-      const response = await fetchJson(createApi, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+        await fetchJson(createApi, {
+          method: "POST",
+          body: formData,
+        });
+        showMessage(saveModeInput.value === "draft" ? "下書きを保存しました。" : "申請を登録しました。");
+        window.location.href = listUrl;
+      } catch (error) {
+        showMessage(error.message, true);
+      }
+    });
 
-      form.reset();
-      clearSelect(appTypeSelect, "プロジェクトを選択してください");
-      appTypeSelect.disabled = true;
-      attachmentList.innerHTML = "";
-      addAttachmentRow("");
-      document.getElementById("applyDate").value = todayISO();
-      updateAttachmentButtons();
-      showMessage(`申請を登録しました。申請ID: ${response.requestId}。`);
-    } catch (error) {
-      showMessage(error.message, true);
-    }
+  saveDraftBtn.addEventListener("click", () => {
+    saveModeInput.value = "draft";
+    form.requestSubmit();
   });
 </script>
 {% endblock %}

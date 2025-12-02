@@ -59,10 +59,10 @@
   <div class="detail-grid">
     <div><label>年度</label><input type="text" value="{{ application.project.fiscal_year }}" readonly></div>
     <div><label>開発区分</label><input type="text" value="{{ application.project.dev_type }}" readonly></div>
-    <div><label>リリース日</label><input type="text" value="{{ application.project.release_date.strftime('%Y-%m-%d') if application.project.release_date else '' }}" readonly></div>
+    <div><label>リリース予定日</label><input type="text" value="{{ application.project.release_date.strftime('%Y-%m-%d') if application.project.release_date else '' }}" readonly></div>
     <div><label>システム担当者</label><input type="text" value="{{ application.project.system_owner.name if application.project.system_owner else application.project.owner or '' }}" readonly></div>
     <div>
-      <label>利用部門</label>
+      <label>オーナー部門</label>
       {% set ns = namespace(labels=[]) %}
       {% for dept in application.project.departments %}
         {% set _ = ns.labels.append(dept.name) %}
@@ -81,24 +81,39 @@
   <table id="auditTable" class="table-nowrap">
     <thead>
       <tr>
-        <th style="width:180px;">日時</th>
-        <th style="width:150px;">アクション</th>
-        <th style="width:150px;">担当者</th>
+        <th style="width:170px;">日時</th>
+        <th style="width:140px;">部門</th>
+        <th style="width:140px;">役職</th>
+        <th style="width:170px;">アクション</th>
+        <th style="width:170px;">承認者</th>
         <th>備考</th>
       </tr>
     </thead>
     <tbody>
       {% if application.audit_events %}
         {% for event in application.audit_events %}
+          {% set raw_note = event.note or '' %}
+          {% if '|||' in raw_note %}
+            {% set note_parts = raw_note.split('|||') %}
+            {% set dept_label = note_parts[0] if note_parts|length > 0 else '-' %}
+            {% set role_label = note_parts[1] if note_parts|length > 1 else '' %}
+            {% set remark = note_parts[2] if note_parts|length > 2 else '' %}
+          {% else %}
+            {% set dept_label = '-' %}
+            {% set role_label = '' %}
+            {% set remark = raw_note %}
+          {% endif %}
           <tr>
             <td>{{ (event.timestamp + timedelta(hours=9)).strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            <td>{{ dept_label or '-' }}</td>
+            <td>{{ role_label or '' }}</td>
             <td>{{ event.action }}</td>
             <td>{{ event.actor or '' }}</td>
-            <td class="td-truncate" title="{{ event.note or '' }}">{{ event.note or '' }}</td>
+            <td class="td-truncate" title="{{ remark or '' }}">{{ remark or '' }}</td>
           </tr>
         {% endfor %}
       {% else %}
-        <tr><td colspan="4" style="text-align:center; padding:12px; color:#6b7280;">承認履歴はありません。</td></tr>
+        <tr><td colspan="6" style="text-align:center; padding:12px; color:#6b7280;">承認履歴はありません。</td></tr>
       {% endif %}
     </tbody>
   </table>

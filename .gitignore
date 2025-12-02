@@ -15,3 +15,16 @@ tmp/
 .idea/
 *.swp
 Thumbs.db
+.DS_Store
+*.bak
+*.orig
+*.tmp
+.pytest_cache/
+coverage/
+dist/
+build/
+*.egg-info/
+*.eggs/
+data/uploads/
+temp.bin
+process_approval/

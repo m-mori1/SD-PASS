@@ -57,12 +57,32 @@ class Department(db.Model, TimestampMixin):
         }
 
 
+class System(db.Model, TimestampMixin):
+    __tablename__ = "systems"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.Unicode(120), unique=True, nullable=False, index=True)
+    description = db.Column(db.UnicodeText)
+
+    projects = db.relationship("Project", back_populates="system")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "createdAt": self.created_at.isoformat(),
+            "updatedAt": self.updated_at.isoformat(),
+        }
+
+
 class SystemOwner(db.Model, TimestampMixin):
     __tablename__ = "system_owners"
 
     id = db.Column(db.Integer, primary_key=True)
     entra_id = db.Column(db.Unicode(120), unique=True, nullable=False, index=True)
     name = db.Column(db.Unicode(120), nullable=False)
+    is_admin = db.Column(db.Boolean, nullable=False, default=False)
 
     projects = db.relationship("Project", back_populates="system_owner")
 
@@ -71,6 +91,7 @@ class SystemOwner(db.Model, TimestampMixin):
             "id": self.id,
             "entraId": self.entra_id,
             "name": self.name,
+             "isAdmin": bool(self.is_admin),
             "createdAt": self.created_at.isoformat(),
             "updatedAt": self.updated_at.isoformat(),
         }
@@ -89,6 +110,7 @@ class Project(db.Model, TimestampMixin):
     created_on = db.Column(db.Date, default=date.today, nullable=False)
     release_date = db.Column(db.Date)
     system_owner_id = db.Column(db.Integer, db.ForeignKey("system_owners.id"))
+    system_id = db.Column(db.Integer, db.ForeignKey("systems.id"))
 
     departments = db.relationship(
         "Department",
@@ -103,6 +125,7 @@ class Project(db.Model, TimestampMixin):
     )
 
     system_owner = db.relationship("SystemOwner", back_populates="projects")
+    system = db.relationship("System", back_populates="projects")
 
     def to_dict(self, with_departments: bool = True) -> dict:
         data = {
@@ -119,6 +142,8 @@ class Project(db.Model, TimestampMixin):
             "updatedAt": self.updated_at.isoformat(),
             "systemOwnerId": self.system_owner_id,
             "systemOwner": self.system_owner.to_dict() if self.system_owner else None,
+            "systemId": self.system_id,
+            "system": self.system.to_dict() if self.system else None,
         }
         if with_departments:
             departments: List[Department] = self.departments or []

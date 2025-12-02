@@ -32,12 +32,8 @@
       <label for="createProjectName">プロジェクト名</label>
       <input id="createProjectName" type="text" placeholder="例: 基幹システム刷新" required>
     </div>
-    <div>
-      <label for="createSystem">システム</label>
-      <select id="createSystem" style="max-width: 200px;">
-        <option value="">未選択</option>
-      </select>
-    </div>
+    <!-- システムは画面に出さず、自動選択用の hidden -->
+    <input id="createSystemId" type="hidden">
     <!-- 3段目 -->
     <div>
       <label for="createSystemOwner">システム担当者</label>
@@ -46,7 +42,7 @@
       </select>
     </div>
     <div>
-      <label for="createReleaseDate">リリース日</label>
+      <label for="createReleaseDate">リリース予定日</label>
       <input id="createReleaseDate" type="date" required style="max-width: 180px;">
     </div>
     <!-- 4段目 -->
@@ -55,9 +51,12 @@
       <textarea id="createDescription" rows="3" placeholder="概要を入力してください" style="max-width: 360px;"></textarea>
     </div>
     <div>
-      <label for="createDepartments">利用部門（複数選択可）</label>
-      <select id="createDepartments" multiple size="5" required style="max-width: 200px;"></select>
-      <div class="help">Ctrl / Shift キーで複数選択ができます。</div>
+      <label for="createDepartments">オーナー部門（複数選択可）</label>
+      <div style="display:flex; gap:8px; align-items:flex-start;">
+        <select id="createDepartments" multiple size="5" style="max-width: 200px;"></select>
+        <button type="button" class="btn secondary" id="clearDepartments">選択解除</button>
+      </div>
+      <div class="help">Ctrl / Shift キーで複数選択ができます。未選択の場合はシステムDivがオーナー部門となります。</div>
     </div>
     <div class="project-actions">
       <button type="submit" class="btn">登録</button>
@@ -79,7 +78,8 @@ const feedback = document.getElementById('projectCreateFeedback');
 const form = document.getElementById('createProjectForm');
 const departmentsSelect = document.getElementById('createDepartments');
 const ownerSelect = document.getElementById('createSystemOwner');
-const systemSelect = document.getElementById('createSystem');
+const systemIdInput = document.getElementById('createSystemId');
+const clearDepartmentsBtn = document.getElementById('clearDepartments');
 
 let departments = [];
 let owners = [];
@@ -111,9 +111,9 @@ const populateSelects = () => {
     .concat(owners.map((o) => `<option value="${o.id}">${o.name}</option>`))
     .join('');
 
-  systemSelect.innerHTML = ['<option value="">未選択</option>']
-    .concat(systems.map((s) => `<option value="${s.id}">${s.name}</option>`))
-    .join('');
+  if (systems.length > 0) {
+    systemIdInput.value = systems[0].id;
+  }
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -123,11 +123,22 @@ document.addEventListener('DOMContentLoaded', async () => {
       fetchJson(ownersApi),
       fetchJson(systemsApi),
     ]);
-    departments = deptList || [];
+    const filterDepartments = (list) => {
+      return (list || []).filter((dept) => {
+        const name = (dept.name || "").trim().toLowerCase();
+        const code = (dept.code || "").trim().toLowerCase();
+        return name !== "システム" && name !== "system" && !code.startsWith("system");
+      });
+    };
+    departments = filterDepartments(deptList);
     owners = ownerList || [];
     systems = systemList || [];
     populateSelects();
-    // 年度のデフォルト: 当年の「YYYY年12月期」を選択。なければ追加して選択。
+    if (!systems.length) {
+      setFeedback('システムマスタが取得できません。管理者にお問い合わせください。', true, false);
+      return;
+    }
+    // 年度のデフォルト: 当年の「YYYY年12月期」を選択。なければ追加して選択
     const fySelect = document.getElementById('createFiscalYear');
     const currentYear = new Date().getFullYear();
     const targetFy = `${currentYear}年12月期`;
@@ -145,7 +156,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       opt.selected = true;
       fySelect.insertBefore(opt, fySelect.options[1] || null);
     }
-    // システム担当者のデフォルト: ログインユーザー名が一致する場合
+    // システムオーナーのデフォルト: ログインユーザー名が一致する場合
     if (currentUserName) {
       const match = Array.from(ownerSelect.options).find((opt) => opt.text === currentUserName);
       if (match) {
@@ -166,11 +177,22 @@ form.addEventListener('submit', async (event) => {
   const releaseDate = document.getElementById('createReleaseDate').value;
   const description = document.getElementById('createDescription').value.trim();
   const systemOwnerId = ownerSelect.value ? Number(ownerSelect.value) : null;
-  const systemId = systemSelect.value ? Number(systemSelect.value) : null;
+  const systemId = systemIdInput.value ? Number(systemIdInput.value) : null;
   const departmentCodes = Array.from(departmentsSelect.selectedOptions).map((opt) => opt.value);
 
-  if (!fiscalYear || !devType || !name || !releaseDate || departmentCodes.length === 0) {
-    setFeedback('年度・開発区分・名称・リリース日・利用部門は必須です。', true);
+  if (!fiscalYear || !devType || !name || !releaseDate) {
+    setFeedback('年度・開発区分・名称・リリース予定日は必須です。', true);
+    return;
+  }
+  if (departmentCodes.length === 0) {
+    const ok = window.confirm('システムDivがオーナー部門となりますが、良いですか。');
+    if (!ok) {
+      setFeedback('オーナー部門を選択してください。', true);
+      return;
+    }
+  }
+  if (!systemId) {
+    setFeedback('システムが選択できません。管理者にお問い合わせください。', true);
     return;
   }
 
@@ -193,9 +215,14 @@ form.addEventListener('submit', async (event) => {
     setFeedback('登録しました。', false, true);
     form.reset();
     Array.from(departmentsSelect.options).forEach((o) => { o.selected = false; });
+    systemIdInput.value = systems.length ? systems[0].id : '';
   } catch (error) {
     setFeedback(error.message || '登録に失敗しました。', true, false);
   }
+});
+
+clearDepartmentsBtn.addEventListener('click', () => {
+  Array.from(departmentsSelect.options).forEach((o) => { o.selected = false; });
 });
 </script>
 {% endblock %}

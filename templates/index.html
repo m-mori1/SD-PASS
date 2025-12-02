@@ -6,12 +6,8 @@
 {% set draft_applications = dashboard.draft_applications if dashboard else 0 %}
 {% set pending_approvals = dashboard.pending_approvals if dashboard else 0 %}
 {% set next_todos = dashboard.next_todos if dashboard else [] %}
-{% set is_admin = user_has_role('admin') %}
-{% set is_approver = user_has_role('approver') %}
-{% set is_applicant = user_has_role('applicant') %}
 {% set is_system_owner = user_has_role('system_owner') %}
-{% set show_basic_only = (is_applicant or is_system_owner) and not (is_admin or is_approver) %}
-{% set is_combo = is_admin or (is_approver and (is_applicant or is_system_owner)) %}
+{% set is_approver = user_has_role('approver') %}
 
 <style>
   .dashboard-grid {
@@ -83,22 +79,22 @@
   </div>
 
   <div class="dashboard-grid">
-    <section class="dashboard-card todo-card">
-      <div>
-        <h2>次のToDo</h2>
-        {% if next_todos %}
-          <ul>
-            {% for todo in next_todos %}
-              <li>{{ todo }}</li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p style="margin:0;">現在、次に進める申請はありません。</p>
-        {% endif %}
-      </div>
-    </section>
+    {% if is_system_owner %}
+      <section class="dashboard-card todo-card">
+        <div>
+          <h2>次のToDo</h2>
+          {% if next_todos %}
+            <ul>
+              {% for todo in next_todos %}
+                <li>{{ todo }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p style="margin:0;">現在、次に進める申請はありません。</p>
+          {% endif %}
+        </div>
+      </section>
 
-    {% if show_basic_only %}
       <section class="dashboard-card">
         <div>
           <h2>申請一覧</h2>
@@ -123,16 +119,7 @@
           <a class="btn" href="{{ url_for('applications.list_applications') }}">開く</a>
         </div>
       </section>
-      <section class="dashboard-card">
-        <div>
-          <h2>利用ガイド</h2>
-          <p>申請フローや操作手順を確認できます。</p>
-        </div>
-        <div class="actions">
-          <a class="btn" href="{{ url_for('core.knowledge') }}">開く</a>
-        </div>
-      </section>
-    {% elif is_approver and not (is_applicant or is_system_owner or is_admin) %}
+
       <section class="dashboard-card">
         <div>
           <h2>承認待ち一覧</h2>
@@ -150,40 +137,17 @@
           <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
         </div>
       </section>
+
       <section class="dashboard-card">
         <div>
           <h2>利用ガイド</h2>
-        <p>承認手順や注意点を確認できます。</p>
+          <p>申請フローや承認手順を確認できます。</p>
         </div>
         <div class="actions">
           <a class="btn" href="{{ url_for('core.knowledge') }}">開く</a>
         </div>
       </section>
-    {% elif is_combo %}
-      <section class="dashboard-card">
-        <div>
-          <h2>申請一覧</h2>
-          <p>
-            申請中:
-            <strong>
-              <a class="dashboard-count-link" href="{{ url_for('applications.list_applications') }}?status=承認待ち">
-                {{ pending_applications }}
-              </a>
-            </strong>
-            件 /
-            下書き:
-            <strong>
-              <a class="dashboard-count-link" href="{{ url_for('applications.list_applications') }}?status=下書き">
-                {{ draft_applications }}
-              </a>
-            </strong>
-            件
-          </p>
-        </div>
-        <div class="actions">
-          <a class="btn" href="{{ url_for('applications.list_applications') }}">開く</a>
-        </div>
-      </section>
+    {% else %}
       <section class="dashboard-card">
         <div>
           <h2>承認待ち一覧</h2>
@@ -201,6 +165,7 @@
           <a class="btn" href="{{ url_for('approvals.pending') }}">開く</a>
         </div>
       </section>
+
       <section class="dashboard-card">
         <div>
           <h2>利用ガイド</h2>
