@@ -22,7 +22,7 @@
 </div>
 
 <script>
-  const ownersApi = "/masters/api/system_owners";
+  const ownersApi = "{{ url_for('masters.api_list_system_owners') }}";
   const feedback = document.getElementById("ownersFeedback");
   const tbody = document.querySelector("#ownersTable tbody");
   const isAdminUser = {{ 'true' if is_admin_user else 'false' }};
