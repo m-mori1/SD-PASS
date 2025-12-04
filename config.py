@@ -31,7 +31,7 @@ class Config:
     )
 
     SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL",
+        "DATABASE_URL",   
         "mssql+pyodbc://bi:bi@mercury/SystemDevelopment"
         "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes",
     )
@@ -49,7 +49,7 @@ class Config:
     # 外部部門マスタ接続
     DEPARTMENT_DB_URI = os.environ.get(
         "DEPARTMENT_DB_URI",
-        "mssql+pyodbc://bi:bi@regulus/AccountManagement"
+        "mssql+pyodbc://sa:Snxt2019@regulus/AccountManagement"
         "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes",
     )
 
