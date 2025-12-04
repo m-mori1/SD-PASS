@@ -10,6 +10,33 @@
 {% set is_approver = user_has_role('approver') %}
 
 <style>
+  .notice-bar {
+    background: #eef4fb;
+    color: #0b4f84;
+    border-radius: 10px;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px solid #d7e3f3;
+    margin-bottom: 14px;
+  }
+  .notice-bar h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0b4f84;
+  }
+  .notice-bar ul {
+    margin: 0;
+    padding-left: 16px;
+    color: #1f2a44;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .notice-bar li {
+    margin: 2px 0;
+  }
   .dashboard-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -76,6 +103,15 @@
   <div>
     <h1 style="margin:0 0 12px 0; font-size:24px; font-weight:600; color:#0b4f84;">ダッシュボード</h1>
     <p class="hint">現在の申請と承認状況を確認できます。</p>
+  </div>
+
+  <div class="notice-bar">
+    <h2>お知らせ</h2>
+    <ul>
+      <li>2025/12/02: 要件定義は申請者≠システム担当者の場合のみ承認ステップが入ります。</li>
+      <li>2025/12/02: 承認履歴の部門/役職表示を改善しました。</li>
+      <li>2025/12/02: ダッシュボードに改修お知らせカードを追加しました。</li>
+    </ul>
   </div>
 
   <div class="dashboard-grid">

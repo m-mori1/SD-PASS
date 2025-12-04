@@ -44,12 +44,10 @@ def _parse_date(value: str | None, field: str) -> date | None:
 
 
 DEV_TYPE_PREFIX = {
-    "開発": "DEV",
-    "保守": "MNT",
-    "内製": "INT",
+    "\u958b\u767a": "DEV",  # ??
+    "\u4fdd\u5b88": "MNT",  # ??
+    "\u5185\u88fd": "INT",  # ??
 }
-
-
 def _generate_project_code(fiscal_year: str, dev_type: str) -> str:
     year = (fiscal_year or "")[:4] or datetime.utcnow().strftime("%Y")
     prefix = DEV_TYPE_PREFIX.get(dev_type, "OTH")
@@ -82,7 +80,22 @@ def _load_departments_for_codes(codes: Sequence[str]) -> List[Department]:
     found_map = {dept.code: dept for dept in departments}
     missing = [code for code in codes if code not in found_map]
     if missing:
-        raise ValueError(f"部門コード {', '.join(missing)} が見つかりません。")
+        external = {d["code"]: d for d in _fetch_external_departments()}
+        created: list[Department] = []
+        still_missing: list[str] = []
+        for code in missing:
+            ext = external.get(code)
+            if ext:
+                dept = Department(code=ext["code"], name=ext["name"])
+                db.session.add(dept)
+                created.append(dept)
+                found_map[code] = dept
+            else:
+                still_missing.append(code)
+        if created:
+            db.session.commit()
+        if still_missing:
+            raise ValueError("部門コード " + ", ".join(still_missing) + " が見つかりません。")
     return [found_map[code] for code in codes]
 
 

@@ -15,8 +15,24 @@ FINAL_STATUSES = {"承認済み", "完了"}
 @login_required
 def home():
     user = session.get("user")
-    pending_applications = Application.query.filter(Application.status == "承認待ち").count()
+    # 承認待ちはログインユーザーに紐づく件数のみをカウント（管理者は全件）
+    pending_query = Application.query.filter(Application.status == "承認待ち")
     draft_applications = Application.query.filter(Application.status == "下書き").count()
+
+    if user and not user.get("is_admin"):
+        candidates = []
+        name = (user.get("name") or "").strip()
+        email = (user.get("email") or "").strip()
+        if name:
+            candidates.append(name)
+        if email:
+            candidates.append(email)
+        if candidates:
+            pending_query = pending_query.filter(Application.next_approver.in_(candidates))
+        else:
+            pending_query = pending_query.filter(False)
+
+    pending_applications = pending_query.count()
 
     next_todos: list[str] = []
     projects = (

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">部門マスタ（参照のみ）</h1>
-<p class="hint">編集はアカウントマネジメントシステムから行ってください。</p>
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">部門</h1>
+<p class="hint" style="margin:0 0 12px 0;">編集はアカウントマネジメントシステムから行ってください。</p>
 
 {% if error_message %}
 <div class="card" style="border-left:4px solid #dc2626; color:#dc2626;">
@@ -10,14 +10,14 @@
 </div>
 {% endif %}
 
-<div class="card">
+<div class="card" style="max-width:520px;">
   <table class="table-nowrap">
     <thead>
       <tr>
-        <th style="width:140px;">部門コード</th>
-        <th style="width:220px;">部門名</th>
-        <th style="width:180px;">グループ長（Grp）</th>
-        <th style="width:180px;">部門長（Div）</th>
+        <th style="width:80px;">部門コード</th>
+        <th style="width:100px;">部門名</th>
+        <th style="width:120px;">グループ長</th>
+        <th style="width:120px;">部門長</th>
       </tr>
     </thead>
     <tbody>

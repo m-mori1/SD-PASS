@@ -101,20 +101,38 @@ def _has_unfinished_application(project: Project, app_type: str) -> bool:
 def _build_workflow_entries_for_project(
     project: Project, app_type: str, applicant: str | None = None
 ) -> List[WorkflowEntry]:
+    dept_label = _first_project_department_label(project)
+    owner_name = ""
+    if project.system_owner and project.system_owner.name:
+        owner_name = (project.system_owner.name or "").strip()
+    elif project.owner:
+        owner_name = (project.owner or "").strip()
+
+    if app_type == "要件定義":
+        if owner_name and applicant and owner_name != applicant:
+            return [
+                WorkflowEntry(
+                    role="system_owner",
+                    name=owner_name,
+                    department_name=dept_label,
+                )
+            ]
+        return []
+
     system_codes = current_app.config.get("SYSTEM_APPROVAL_DEPARTMENT_CODES")
     entries = build_workflow_entries(project, app_type, system_codes)
 
     # 申請者とシステム担当者が異なる場合は、システム担当者を最初のステップに追加
-    owner_name = None
-    if project.system_owner and project.system_owner.name:
-        owner_name = project.system_owner.name
-    elif project.owner:
-        owner_name = project.owner
-    owner_name = (owner_name or "").strip()
     applicant = (applicant or "").strip()
 
     if owner_name and applicant and owner_name != applicant:
-        entries = [WorkflowEntry(role="system_owner", name=owner_name)] + entries
+        entries = [
+            WorkflowEntry(
+                role="system_owner",
+                name=owner_name,
+                department_name=dept_label,
+            )
+        ] + entries
 
     return entries
 
@@ -318,6 +336,9 @@ def list_applications():
         ).all()
     )
 
+    pending_count = Application.query.filter(Application.status == "承認待ち").count()
+    draft_count = Application.query.filter(Application.status == "下書き").count()
+
     statuses = _collect_statuses()
     return render_template(
         "applications.html",
@@ -325,6 +346,8 @@ def list_applications():
         statuses=statuses,
         selected_status=status,
         keyword=keyword,
+        pending_count=pending_count,
+        draft_count=draft_count,
     )
 
 

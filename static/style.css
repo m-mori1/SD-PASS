@@ -255,6 +255,15 @@ textarea {
   resize: vertical;
 }
 
+/* 読み取り専用・無効フィールドの視覚区別 */
+input[readonly],
+textarea[readonly],
+select:disabled {
+  background: #f3f4f6;
+  color: #4b5563;
+  cursor: not-allowed;
+}
+
 .btn {
   padding: 6px 12px;
   font-size: 13px;
@@ -636,7 +645,7 @@ th {
   margin-left: 0;
 }
 .new-app-header {
-  max-width: 760px;
+  max-width: 960px;
   margin: 0 auto 16px auto;
   text-align: left;
 }

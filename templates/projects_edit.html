@@ -39,20 +39,18 @@
       </select>
     </div>
     <div>
-      <label for="fieldDepartments">オーナー部門（複数選択可）</label>
+      <label for="fieldDepartments">オーナー部門（変更不可）</label>
       <div style="display:flex; gap:8px; align-items:flex-start;">
-        <select id="fieldDepartments" multiple size="6"></select>
-        <button type="button" class="btn secondary" id="clearEditDepartments">選択解除</button>
+        <select id="fieldDepartments" multiple size="6" disabled></select>
       </div>
-      <div class="help">未選択の場合はシステムDivがオーナー部門となります。</div>
+      <div class="help">編集不可です。必要があれば新規作成で登録してください。</div>
     </div>
     <div class="project-span">
       <label for="fieldDescription">概要</label>
       <textarea id="fieldDescription" rows="4"></textarea>
     </div>
   </div>
-  <div class="actions" style="justify-content:space-between; margin-top:14px;">
-    <button class="btn danger" id="deleteProject">削除</button>
+  <div class="actions" style="justify-content:flex-end; margin-top:14px;">
     <button class="btn" id="saveProject">保存</button>
   </div>
 </div>
@@ -66,7 +64,6 @@ const feedback = document.getElementById("projectEditFeedback");
 
 const projectApiTemplate = "{{ url_for('masters.api_get_project', code='__CODE__') }}";
 const updateApiTemplate = "{{ url_for('masters.api_update_project', code='__CODE__') }}";
-const deleteApiTemplate = "{{ url_for('masters.api_delete_project', code='__CODE__') }}";
 const departmentsApi = "{{ url_for('masters.api_list_departments') }}";
 const ownersApi = "{{ url_for('masters.api_list_system_owners') }}";
 const systemsApi = "{{ url_for('masters.api_list_systems') }}";
@@ -74,7 +71,6 @@ const systemsApi = "{{ url_for('masters.api_list_systems') }}";
 const ownerSelect = document.getElementById("fieldOwner");
 const systemSelect = document.getElementById("fieldSystem");
 const departmentsSelect = document.getElementById("fieldDepartments");
-const clearDepartmentsBtn = document.getElementById("clearEditDepartments");
 
 let departments = [];
 let owners = [];
@@ -82,7 +78,20 @@ let systems = [];
 
 const setFeedback = (message, isError = false) => {
   feedback.textContent = message;
-  feedback.style.color = isError ? "#dc2626" : "#6b7280";
+  feedback.className = "hint";
+  feedback.style.display = "block";
+  feedback.style.padding = "8px 10px";
+  feedback.style.borderRadius = "6px";
+  feedback.style.fontSize = "14px";
+  if (isError) {
+    feedback.style.color = "#b91c1c";
+    feedback.style.background = "#fef2f2";
+    feedback.style.border = "1px solid #fecdd3";
+  } else {
+    feedback.style.color = "#166534";
+    feedback.style.background = "#ecfdf3";
+    feedback.style.border = "1px solid #bbf7d0";
+  }
 };
 
 const departmentLabel = (dept) => {
@@ -102,6 +111,7 @@ const populateMasterSelects = () => {
   departmentsSelect.innerHTML = departments
     .map((dept) => `<option value="${dept.code}">${departmentLabel(dept)}</option>`)
     .join("");
+  departmentsSelect.disabled = true;
 };
 
 const populateForm = (project) => {
@@ -148,14 +158,6 @@ const saveProject = async () => {
     setFeedback("名称・リリース予定日は必須です。", true);
     return;
   }
-  if (departmentCodes.length === 0) {
-    const ok = window.confirm("システムDivがオーナー部門となりますが、良いですか。");
-    if (!ok) {
-      setFeedback("オーナー部門を選択してください。", true);
-      return;
-    }
-  }
-
   const updateApi = updateApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
   try {
     await fetchJson(updateApi, {
@@ -170,28 +172,16 @@ const saveProject = async () => {
         systemId,
       }),
     });
-    setFeedback("プロジェクトを更新しました。");
-  } catch (error) {
-    setFeedback(error.message, true);
-  }
-};
-
-const deleteProject = async () => {
-  if (!confirm(`プロジェクト ${projectCode} を削除します。よろしいですか？`)) {
-    return;
-  }
-  const deleteApi = deleteApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
-  try {
-    await fetchJson(deleteApi, { method: "DELETE" });
-    alert("削除しました。");
-    window.location.href = "{{ url_for('masters.projects') }}";
+    setFeedback("プロジェクトを更新しました。一覧に戻ります。");
+    setTimeout(() => {
+      window.location.href = "{{ url_for('masters.projects') }}";
+    }, 500);
   } catch (error) {
     setFeedback(error.message, true);
   }
 };
 
 document.getElementById("saveProject").addEventListener("click", saveProject);
-document.getElementById("deleteProject").addEventListener("click", deleteProject);
 
 document.addEventListener("DOMContentLoaded", async () => {
   try {
@@ -215,10 +205,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   } catch (error) {
     setFeedback(error.message, true);
   }
-});
-
-clearDepartmentsBtn.addEventListener("click", () => {
-  Array.from(departmentsSelect.options).forEach((o) => { o.selected = false; });
 });
 </script>
 {% endblock %}

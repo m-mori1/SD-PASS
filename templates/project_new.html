@@ -87,13 +87,19 @@ let systems = [];
 
 const setFeedback = (message, isError = false, isSuccess = false) => {
   feedback.textContent = message;
-  feedback.classList.remove('flash-error', 'flash-warning', 'flash-info', 'flash-success');
-  if (isSuccess) {
-    feedback.classList.add('flash-success');
-  } else if (isError) {
-    feedback.classList.add('flash-error');
+  feedback.className = 'hint';
+  feedback.style.display = 'block';
+  feedback.style.padding = '8px 10px';
+  feedback.style.borderRadius = '6px';
+  feedback.style.fontSize = '14px';
+  if (isError) {
+    feedback.style.color = '#b91c1c';
+    feedback.style.background = '#fef2f2';
+    feedback.style.border = '1px solid #fecdd3';
   } else {
-    feedback.classList.add('flash-info');
+    feedback.style.color = '#166534';
+    feedback.style.background = '#ecfdf3';
+    feedback.style.border = '1px solid #bbf7d0';
   }
 };
 
@@ -212,10 +218,10 @@ form.addEventListener('submit', async (event) => {
         systemId,
       }),
     });
-    setFeedback('登録しました。', false, true);
-    form.reset();
-    Array.from(departmentsSelect.options).forEach((o) => { o.selected = false; });
-    systemIdInput.value = systems.length ? systems[0].id : '';
+    setFeedback('登録しました。一覧に戻ります。', false, true);
+    setTimeout(() => {
+      window.location.href = "{{ url_for('masters.projects') }}";
+    }, 500);
   } catch (error) {
     setFeedback(error.message || '登録に失敗しました。', true, false);
   }

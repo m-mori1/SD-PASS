@@ -4,20 +4,17 @@
 {% set is_admin_user = session.get('user', {}).get('is_admin') %}
 
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">システム担当者マスタ</h1>
-<p class="hint" id="ownersFeedback">
-  対象部門の社員一覧を自動で読み込みます。{{ '管理者のみ権限を変更できます。' if is_admin_user else '管理者が権限を変更します。' }}
+<p class="hint" id="ownersFeedback" style="margin:0 0 12px 0;">
+  対象部門の社員一覧を自動で読み込みます。{{ '管理者権限を変更できます。' if is_admin_user else '管理者権限は参照のみです。' }}
 </p>
 
-<div class="card">
+<div class="card" style="max-width:340px;">
   <table id="ownersTable" class="table-nowrap">
     <thead>
       <tr>
-        <th>Entra ID</th>
-        <th>氏名</th>
-        <th>所属部門</th>
-        <th>管理者</th>
-        <th>登録日時</th>
-        <th>更新日時</th>
+        <th style="width:140px;">氏名</th>
+        <th style="width:60px;">管理者</th>
+        <th style="width:110px;">登録日時</th>
       </tr>
     </thead>
     <tbody></tbody>
@@ -49,9 +46,7 @@
   };
 
   const formatDate = (value) => {
-    if (!value) {
-      return "";
-    }
+    if (!value) return "";
     const parts = value.split("T");
     return parts[0] || value;
   };
@@ -60,7 +55,7 @@
     tbody.innerHTML = "";
     if (!owners.length) {
       const row = document.createElement("tr");
-      row.innerHTML = '<td colspan="6" style="text-align:center; padding:14px; color:#6b7280;">対象部門の担当者が見つかりません。</td>';
+      row.innerHTML = '<td colspan="3" style="text-align:center; padding:14px; color:#6b7280;">システム担当者が見つかりません。</td>';
       tbody.appendChild(row);
       return;
     }
@@ -70,16 +65,13 @@
       row.dataset.entraId = owner.entraId;
       row.dataset.name = owner.name;
       row.innerHTML = `
-        <td>${owner.entraId}</td>
-        <td>${owner.name}</td>
-        <td>${owner.departmentCode || ''} ${owner.departmentName || ''}</td>
+        <td style="max-width:140px;" class="td-truncate" title="${owner.name}">${owner.name}</td>
         <td style="text-align:center;">
           ${isAdminUser
             ? `<input type="checkbox" data-action="toggle-admin" ${owner.isAdmin ? 'checked' : ''}>`
             : (owner.isAdmin ? '✓' : '-')}
         </td>
         <td>${formatDate(owner.createdAt)}</td>
-        <td>${formatDate(owner.updatedAt)}</td>
       `;
       tbody.appendChild(row);
     });

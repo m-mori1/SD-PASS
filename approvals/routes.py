@@ -3,7 +3,7 @@ from sqlalchemy import case, or_
 from sqlalchemy.orm import joinedload
 
 from extensions import db
-from models import Application, ApplicationAudit, Project
+from models import Application, ApplicationAudit, Project, Department
 from utils.auth import login_required, roles_required
 from utils.workflow import build_workflow_entries, WorkflowEntry
 from . import bp
@@ -16,13 +16,13 @@ REMANDED = "差戻し"
 REJECTED = "却下"
 
 ROLE_LABEL = {
-    "system_gm": "システムGM",
-    "system_dm": "システムDM",
-    "initiative_gm": "起案部門GM",
-    "initiative_dm": "起案部門DM",
-    "system_owner": "システム担当者",
-    "department_gm": "部門GM",
-    "department_dm": "部門DM",
+    "system_gm": "GM",
+    "system_dm": "DM",
+    "initiative_gm": "GM",
+    "initiative_dm": "DM",
+    "department_gm": "GM",
+    "department_dm": "DM",
+    "system_owner": "-",
 }
 
 
@@ -82,19 +82,56 @@ def pending():
     )
 
 
-def _workflow_entries(application: Application):
-    system_codes = current_app.config.get("SYSTEM_APPROVAL_DEPARTMENT_CODES")
-    entries = build_workflow_entries(application.project, application.app_type, system_codes)
+def _get_system_department_label(project: Project) -> str:
+    codes = current_app.config.get("SYSTEM_APPROVAL_DEPARTMENT_CODES") or []
+    if isinstance(codes, str):
+        codes = [code.strip() for code in codes.split(",") if code.strip()]
+    if not codes:
+        return "-"
+    dept = Department.query.filter(Department.code.in_(codes)).order_by(Department.code.asc()).first()
+    if dept:
+        return dept.name or dept.code or "-"
+    return codes[0]
 
+
+def _workflow_entries(application: Application):
     applicant = (application.applicant or "").strip()
+    dept_label = "-"
+    if application.project and application.project.departments:
+        first_dept = application.project.departments[0]
+        dept_label = (first_dept.name or first_dept.code or "-")
+    else:
+        dept_label = _get_system_department_label(application.project)
+
     owner_name = ""
     if application.project and application.project.system_owner and application.project.system_owner.name:
         owner_name = (application.project.system_owner.name or "").strip()
     elif application.project and application.project.owner:
         owner_name = (application.project.owner or "").strip()
 
+    # 要件定義は申請者とシステム担当者が異なる場合のみシステム担当者承認を挟む
+    if application.app_type == "要件定義":
+        if owner_name and applicant and owner_name != applicant:
+            return [
+                WorkflowEntry(
+                    role="system_owner",
+                    name=owner_name,
+                    department_name=dept_label,
+                )
+            ]
+        return []
+
+    system_codes = current_app.config.get("SYSTEM_APPROVAL_DEPARTMENT_CODES")
+    entries = build_workflow_entries(application.project, application.app_type, system_codes)
+
     if owner_name and applicant and owner_name != applicant:
-        entries = [WorkflowEntry(role="system_owner", name=owner_name)] + entries
+        entries = [
+            WorkflowEntry(
+                role="system_owner",
+                name=owner_name,
+                department_name=dept_label,
+            )
+        ] + entries
     return entries
 
 
@@ -119,8 +156,13 @@ def _advance_approver(application: Application) -> None:
     # 自動スキップ分を履歴に残す
     skip_idx = current_idx + 1
     while skip_idx < len(entries) and entries[skip_idx].auto_skip:
-        role_label = ROLE_LABEL.get(entries[skip_idx].role, entries[skip_idx].role)
-        dept_label = entries[skip_idx].department_name or entries[skip_idx].department_code or "-"
+        raw_role = entries[skip_idx].role
+        role_label = ROLE_LABEL.get(raw_role, "-") if raw_role in ROLE_LABEL else "-"
+        dept_label = (
+            entries[skip_idx].department_name
+            or entries[skip_idx].department_code
+            or _get_system_department_label(application.project)
+        )
         _record_audit(
             application,
             "承認",
@@ -168,8 +210,8 @@ def api_approve(request_id: str):
     if entries and current_index < len(entries):
         entry = entries[current_index]
         role_key = entry.role
-        role_label = ROLE_LABEL.get(role_key, role_key)
-        dept_label = entry.department_name or entry.department_code or "-"
+        role_label = ROLE_LABEL.get(role_key, "-") if role_key in ROLE_LABEL else "-"
+        dept_label = entry.department_name or entry.department_code or _get_system_department_label(application.project)
         _record_audit(
             application,
             "承認",

@@ -36,6 +36,10 @@ def build_workflow_entries(
     app_type: str,
     system_department_codes: Optional[Iterable[str] | str] = None,
 ) -> List[WorkflowEntry]:
+    # 要件定義は申請者のみで完了（承認ステップなし）
+    if app_type == "要件定義":
+        return []
+
     entries: List[WorkflowEntry] = []
 
     departments = sorted(project.departments or [], key=lambda d: (d.code or ""))

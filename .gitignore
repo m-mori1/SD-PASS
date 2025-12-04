@@ -28,3 +28,5 @@ build/
 data/uploads/
 temp.bin
 process_approval/
+config.py
+web.config

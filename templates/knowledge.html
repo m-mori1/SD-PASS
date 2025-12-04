@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">ナレッジ</h1>
@@ -7,15 +7,18 @@
 .faq-list dt { font-weight:700; margin-top:8px; }
 .faq-list dd { margin:4px 0 10px 12px; }
 </style>
+
 <div class="card">
-  <h2>ナレッジ共有</h2>
-  <p>システム開発プロセス承認に関する最新情報は社内ポータルの Loop ページにまとめています。</p>
-  <p>
-    <a href="https://loop.example.com/teams/knowledge" target="_blank" rel="noopener" class="btn">
-      🔗 Loop ナレッジページを開く
-    </a>
-  </p>
-  <p class="hint">※ Loop は別タブで開きます。</p>
+  <h2>メニュー説明</h2>
+  <ul class="notice-list">
+    <li><strong>ホーム</strong>: ダッシュボード。最新のお知らせ、ToDo、申請状況を確認できます。</li>
+    <li><strong>新規申請</strong>: プロジェクトを選択して申請を作成します。プロジェクトにシステム担当者とオーナー部門が設定されている必要があります（どちらか未設定だと申請できません）。</li>
+    <li><strong>申請一覧</strong>: 自分の申請/下書きを確認・再編集できます。ステータスで絞り込み可能です。</li>
+    <li><strong>承認待ち一覧</strong>: 次承認者が自分の案件だけを表示します。</li>
+    <li><strong>プロジェクト</strong>: プロジェクトの新規作成・編集・詳細参照。開発区分は「開発」「保守」「内製」の3種類です。</li>
+    <li><strong>部門</strong>: 外部マスタの部門一覧を参照します。部門のグループ長（Grp）がDM承認者、部門長（Div）がGM承認者になります。</li>
+    <li><strong>システム向けナレッジ</strong>: システム管理者/担当者向けの設定・仕様をまとめています。</li>
+  </ul>
 </div>
 
 <div class="card">
@@ -48,7 +51,7 @@
       </tr>
       <tr>
         <td>開発</td>
-        <td>基本設計</td>
+        <td>基本設計（外部設計）</td>
         <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
       </tr>
       <tr>
@@ -72,7 +75,7 @@
         <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
       </tr>
       <tr>
-        <td>改修</td>
+        <td>内製</td>
         <td>計画・承認 / 実施・報告</td>
         <td>システムGM → システムDM → オーナー部門GM → オーナー部門DM</td>
       </tr>
@@ -88,6 +91,8 @@
     <li>オーナー部門が未選択の場合は <code>SYSTEM_APPROVAL_DEPARTMENT_CODES</code> で設定した部門（システム部門）が自動でオーナー部門になります。</li>
     <li>申請者とシステム担当者が異なる場合、申請後の最初の承認ステップはシステム担当者に自動で割り当てられます。</li>
     <li>承認履歴は「日時 / 部門 / 役職 / アクション / 承認者 / 備考」で表示されます。自動スキップされたステップは備考に「スキップ」と記載されます。</li>
+    <li>部門のグループ長（Grp）がDM承認者、部門長（Div）がGM承認者です。</li>
+    <li>システム担当者マスタに登録されているユーザーのみプロジェクトのシステム担当者として設定できます。未登録の場合は申請できません。</li>
   </ul>
 </div>
 
