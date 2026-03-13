@@ -6,7 +6,7 @@
 <ul class="card" style="list-style:none; padding:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px;">
   <li><a class="btn" href="{{ url_for('applications.list_applications') }}">申請一覧を開く</a></li>
   <li><a class="btn" href="{{ url_for('applications.new_application') }}">新規申請を作成</a></li>
-  <li><a class="btn" href="{{ url_for('approvals.pending') }}">承認待ち一覧を見る</a></li>
+  <li><a class="btn" href="{{ url_for('approvals.pending') }}">承認一覧を見る</a></li>
   <li><a class="btn" href="{{ url_for('completed.completed_list') }}">承認完了一覧を見る</a></li>
 </ul>
 {% endblock %}

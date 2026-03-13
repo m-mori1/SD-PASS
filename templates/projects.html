@@ -2,28 +2,68 @@
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト</h1>
-<p class="hint" id="projectsFeedback">プロジェクト一覧を参照できます。詳細はコードのリンクから確認してください。</p>
+<p class="hint" id="projectsFeedback">プロジェクト一覧を読み込み中です。少しお待ちください。</p>
 
 <div class="card">
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px;">
-    <h2 style="margin:0; font-size:18px; color:#0b4f84;">一覧</h2>
-    {% if can_edit %}
-    <a class="btn" href="{{ url_for('masters.project_new') }}">新規作成</a>
-    {% endif %}
+  <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; font-size:13px;">
+      <div>
+        <label style="display:block; margin-bottom:4px;">年度</label>
+        <select id="fiscalYear" style="width:130px; padding:6px 8px; font-size:12px;">
+          {% for y in fiscal_years %}
+            <option value="{{ y }}" {% if y == current_fiscal %}selected{% endif %}>{{ y }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label style="display:block; margin-bottom:4px;">システム</label>
+        <select id="systemFilter" style="width:150px; padding:6px 8px; font-size:12px;">
+          <option value="">すべて</option>
+          {% for s in systems %}
+            <option value="{{ s.id }}">{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label style="display:block; margin-bottom:4px;">システム担当者</label>
+        <select id="ownerFilter" style="width:160px; padding:6px 8px; font-size:12px;">
+          <option value="">すべて</option>
+          {% for o in system_owners %}
+            <option value="{{ o.name }}" {% if current_user_name == o.name %}selected{% endif %}>{{ o.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label style="display:block; margin-bottom:4px;">状態</label>
+        <select id="stateFilter" style="width:140px; padding:6px 8px; font-size:12px;">
+          <option value="unfinished" selected>未完了</option>
+          <option value="completed">完了</option>
+          <option value="">すべて</option>
+        </select>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <button class="btn secondary" id="filterBtn">絞り込む</button>
+      <button class="btn secondary" id="clearBtn">クリア</button>
+      {% if can_edit %}
+      <a class="btn" href="{{ url_for('masters.project_new') }}">プロジェクト登録</a>
+      {% endif %}
+    </div>
   </div>
   <div style="overflow-x:auto;">
     <table class="table-nowrap" id="projectsTable">
       <thead>
         <tr>
-          <th>コード</th>
-          <th>年度</th>
-          <th>開発区分</th>
-          <th>名称</th>
-          <th>システム</th>
-          <th>システム担当者</th>
-          <th>オーナー部門</th>
-          <th>リリース予定日</th>
-          <th>作成日</th>
+          <th class="sortable" data-key="code" style="text-align:center;">コード</th>
+          <th class="sortable" data-key="fiscalYear" style="text-align:center;">年度</th>
+          <th class="sortable" data-key="devType" style="text-align:center;">開発区分</th>
+          <th class="sortable" data-key="name" style="text-align:center;">プロジェクト名</th>
+          <th class="sortable" data-key="system" style="text-align:center;">システム</th>
+          <th class="sortable" data-key="owner" style="text-align:center;">システム担当者</th>
+          <th class="sortable" data-key="departments" style="text-align:center;">オーナー部門</th>
+          <th class="sortable" data-key="releaseDate" data-type="date" style="text-align:center;">リリース予定日</th>
+          <th class="sortable" data-key="state" style="text-align:center;">状態</th>
+          <th class="sortable" data-key="createdOn" data-type="date" style="text-align:center;">登録日時</th>
         </tr>
       </thead>
       <tbody></tbody>
@@ -37,6 +77,14 @@
 const projectsApi = "{{ url_for('masters.api_list_projects') }}";
 const feedback = document.getElementById('projectsFeedback');
 const tableBody = document.querySelector('#projectsTable tbody');
+const fiscalYearInput = document.getElementById('fiscalYear');
+const systemFilter = document.getElementById('systemFilter');
+const ownerFilter = document.getElementById('ownerFilter');
+const stateFilter = document.getElementById('stateFilter');
+const filterBtn = document.getElementById('filterBtn');
+const clearBtn = document.getElementById('clearBtn');
+const currentUserName = "{{ current_user_name or '' }}";
+const finalStatuses = ["承認済み", "完了"];
 
 const setFeedback = (message, isError = false) => {
   feedback.textContent = message;
@@ -45,7 +93,7 @@ const setFeedback = (message, isError = false) => {
 
 const departmentName = (dept) => {
   if (!dept) return '';
-  return dept.name || '';
+  return dept.name || dept.code || '';
 };
 
 const ownerLabel = (project) => {
@@ -62,20 +110,67 @@ const systemLabel = (project) => {
   return '';
 };
 
+const buildParams = () => {
+  const params = new URLSearchParams();
+  const fy = fiscalYearInput.value.trim();
+  const sysId = systemFilter.value;
+  const owner = ownerFilter.value.trim();
+  const state = stateFilter.value;
+  if (fy) params.set('fiscalYear', fy);
+  if (sysId) params.set('systemId', sysId);
+  if (owner) params.set('owner', owner);
+  if (state) params.set('state', state);
+  return params.toString() ? `${projectsApi}?${params.toString()}` : projectsApi;
+};
+
+let projectsData = [];
+let projSortKey = "code";
+let projSortDir = 1;
+
+const pickValue = (project, key) => {
+  switch (key) {
+    case "code": return project.code || "";
+    case "fiscalYear": return project.fiscalYear || "";
+    case "devType": return project.devType || "";
+    case "name": return project.name || "";
+    case "system": return systemLabel(project);
+    case "owner": return ownerLabel(project);
+    case "departments":
+      return (project.departments || []).map((d) => departmentName(d)).filter(Boolean).join(" / ");
+    case "releaseDate": return project.releaseDate || "";
+    case "state": return project.state || "";
+    case "createdOn": return project.createdOn || "";
+    default: return "";
+  }
+};
+
+const sortedProjects = (projects) => {
+  const list = [...projects];
+  list.sort((a, b) => {
+    const va = pickValue(a, projSortKey);
+    const vb = pickValue(b, projSortKey);
+    // 日付文字列をそのまま比較。YYYY-MM-DD形式なので文字列比較で十分
+    return va.localeCompare(vb, "ja") * projSortDir;
+  });
+  return list;
+};
+
 const renderProjects = (projects) => {
   tableBody.innerHTML = '';
   if (!projects.length) {
     const row = document.createElement('tr');
-    row.innerHTML = '<td colspan="9" style="text-align:center; color:#6b7280;">登録済みのプロジェクトがありません。</td>';
+    row.innerHTML = '<td colspan="10" style="text-align:center; color:#6b7280;">表示できるプロジェクトがありません。</td>';
     tableBody.appendChild(row);
     return;
   }
 
-  projects.forEach((project) => {
+  sortedProjects(projects).forEach((project) => {
     const departmentsText = (project.departments || [])
       .map((dept) => departmentName(dept))
       .filter(Boolean)
       .join(' / ');
+
+    const stateLabel = (project.state === "completed") ? "完了" : "未完了";
 
     const row = document.createElement('tr');
     row.innerHTML = `
@@ -87,22 +182,71 @@ const renderProjects = (projects) => {
       <td class="td-truncate" title="${ownerLabel(project)}">${ownerLabel(project)}</td>
       <td class="td-truncate" title="${departmentsText}">${departmentsText}</td>
       <td>${project.releaseDate || ''}</td>
+      <td>${stateLabel}</td>
       <td>${project.createdOn || ''}</td>`;
     tableBody.appendChild(row);
   });
 };
 
 const loadProjects = async () => {
-  const list = await fetchJson(projectsApi);
-  renderProjects(list || []);
+  const url = buildParams();
+  const list = await fetchJson(url);
+  projectsData = list || [];
+  renderProjects(projectsData);
+};
+
+const clearFilters = () => {
+  fiscalYearInput.value = "{{ current_fiscal }}";
+  systemFilter.value = "";
+  ownerFilter.value = currentUserName || "";
+  stateFilter.value = "unfinished";
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
   try {
     await loadProjects();
-    setFeedback('プロジェクトの取得が完了しました。');
+    setFeedback('プロジェクト一覧を取得しました。');
   } catch (error) {
     setFeedback(error.message || 'プロジェクト一覧の取得に失敗しました。', true);
+  }
+
+  if (filterBtn) {
+    filterBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      try {
+        await loadProjects();
+        setFeedback('フィルタを適用しました。');
+      } catch (err) {
+        setFeedback(err.message || 'フィルタ適用に失敗しました。', true);
+      }
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      clearFilters();
+      try {
+        await loadProjects();
+        setFeedback('フィルタをクリアしました。');
+      } catch (err) {
+        setFeedback(err.message || 'フィルタクリアに失敗しました。', true);
+      }
+    });
+  }
+
+  // ソート
+  const projTable = document.getElementById('projectsTable');
+  if (projTable) {
+    projTable.querySelectorAll('th.sortable').forEach((th) => {
+      th.style.cursor = 'pointer';
+      th.addEventListener('click', () => {
+        const key = th.dataset.key || 'code';
+        projSortDir = projSortKey === key ? -projSortDir : 1;
+        projSortKey = key;
+        renderProjects(projectsData);
+      });
+    });
   }
 });
 </script>

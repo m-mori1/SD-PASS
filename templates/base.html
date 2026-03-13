@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <title>{{ title or system_name }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo-sdpas.svg') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='logo-sdpas.svg') }}">
   <style>
     body { margin: 0; }
     .global-header {
@@ -46,7 +48,7 @@
   <link rel="preload" href="{{ url_for('static', filename='style.css') }}" as="style">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="{% if is_local_environment %}local-env{% endif %}">
   {% set current_user = session.get('user') %}
   <header class="global-header">
     <div class="brand">
@@ -86,17 +88,20 @@
       {% if is_system_owner or is_admin %}
         <a href="{{ url_for('applications.new_application') }}">新規申請</a>
         <a href="{{ url_for('applications.list_applications') }}">申請一覧</a>
-        <a href="{{ url_for('approvals.pending') }}">承認待ち一覧</a>
+        <a href="{{ url_for('approvals.pending') }}">承認一覧</a>
         <a href="{{ url_for('masters.projects') }}">プロジェクト</a>
         <a href="{{ url_for('masters.departments') }}">部門</a>
         <a href="{{ url_for('masters.system_owners') }}">システム担当者</a>
+        {% if is_system_owner %}
+          <a href="{{ url_for('masters.systems') }}">システム</a>
+        {% endif %}
         <a href="{{ url_for('core.knowledge') }}">利用ガイド</a>
-        <a href="{{ url_for('core.system_specs') }}">システム向けナレッジ</a>
+        <a href="{{ url_for('core.system_specs') }}">仕様書</a>
         {% if is_admin %}
           <a href="{{ url_for('completed.completed_list') }}">監査メニュー</a>
         {% endif %}
       {% else %}
-        <a href="{{ url_for('approvals.pending') }}">承認待ち一覧</a>
+        <a href="{{ url_for('approvals.pending') }}">承認一覧</a>
         <a href="{{ url_for('masters.projects') }}">プロジェクト</a>
         <a href="{{ url_for('masters.departments') }}">部門</a>
         <a href="{{ url_for('core.knowledge') }}">利用ガイド</a>
@@ -119,6 +124,31 @@
   </main>
 
   <script src="{{ url_for('static', filename='common.js') }}"></script>
+  <script>
+    document.addEventListener('submit', (event) => {
+      const form = event.target;
+      const submitButtons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+      submitButtons.forEach((btn) => {
+        if (btn.disabled) return;
+        btn.dataset.originalText = btn.innerText || btn.value || '';
+        btn.disabled = true;
+        if (btn.tagName === 'BUTTON') {
+          btn.innerText = '処理中...';
+        } else {
+          btn.value = '処理中...';
+        }
+      });
+    });
+  </script>
+  <script>
+    (function() {
+      const localHosts = ['localhost', '127.0.0.1', '::1'];
+      const host = window.location.hostname || '';
+      if (localHosts.includes(host.toLowerCase()) || host.toLowerCase().endsWith('.local')) {
+        document.body.classList.add('local-env');
+      }
+    })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

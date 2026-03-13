@@ -23,8 +23,9 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
 from extensions import db
-from models import Application, Project, ApplicationAudit, Department
+from models import Application, Project, ApplicationAudit, Department, System, SystemOwner
 from utils.auth import login_required, roles_required, user_has_role
+from utils.notifications import notify_next_approver, notify_next_approver_slack_only
 from utils.workflow import (
     APP_TYPES_BY_DEVTYPE,
     WorkflowEntry,
@@ -50,6 +51,9 @@ ROLE_LABELS = {
     "system_dm": "DM",
     "initiative_gm": "GM",
     "initiative_dm": "DM",
+    "department_gm": "GM",
+    "department_dm": "DM",
+    "system_owner": "-",
 }
 APPROVED_EVENT_KEYWORDS = ("承認", "完了")
 
@@ -138,6 +142,10 @@ def _build_workflow_entries_for_project(
 
 
 def _first_project_department_label(project: Project) -> str:
+    # システム部門コードが設定されていれば優先して「システム」とする
+    sys_codes = current_app.config.get("SYSTEM_APPROVAL_DEPARTMENT_CODES")
+    if sys_codes:
+        return "システム"
     dept: Department | None = (project.departments or [None])[0]
     if not dept:
         return "-"
@@ -146,6 +154,34 @@ def _first_project_department_label(project: Project) -> str:
 
 def _format_role(role: str) -> str:
     return ROLE_LABELS.get(role, role)
+
+
+def _build_workflow_template(project: Project, app_type: str, applicant: str | None = None) -> List[dict[str, str]]:
+    entries = _build_workflow_entries_for_project(project, app_type, applicant)
+    departments = {dept.code: dept for dept in (project.departments or [])}
+    template: List[dict[str, str]] = [
+        {
+            "dept_label": _first_project_department_label(project),
+            "role_label": "-",
+            "approver": applicant or "-",
+        }
+    ]
+    for entry in entries:
+        if getattr(entry, "auto_skip", False):
+            continue
+        dept_name = entry.department_name
+        if not dept_name and entry.department_code:
+            dept = departments.get(entry.department_code)
+            if dept:
+                dept_name = dept.name
+        template.append(
+            {
+                "dept_label": dept_name or entry.department_code or "-",
+                "role_label": _format_role(entry.role),
+                "approver": entry.name or "-",
+            }
+        )
+    return template
 
 
 def _workflow_status_label(application: Application, index: int, approved: bool) -> str:
@@ -177,6 +213,32 @@ def _editable_statuses() -> Set[str]:
     if custom:
         return set(custom)
     return {DRAFT, SUBMITTED, REMANDED}
+
+
+def _incomplete_project_ids() -> list[int]:
+    """
+    完了していないプロジェクトのID一覧を返す。
+    定義されたシーケンスの全ステップが完了している場合のみ完了とみなす。
+    シーケンス未定義の場合は、申請が存在しない、または未完了の申請がある場合を未完了とする。
+    """
+    projects = Project.query.options(joinedload(Project.applications)).all()
+    incomplete: list[int] = []
+    for project in projects:
+        seq = list(_get_sequence(project))
+        apps = list(project.applications or [])
+        if seq:
+            done_types = {app.app_type for app in apps if (app.status or "") in FINAL_STATUSES}
+            if any(step not in done_types for step in seq):
+                incomplete.append(project.id)
+        else:
+            # シーケンス未定義: 申請なし、未完了あり、または1件のみの完了は未完了扱いにして残す
+            if (
+                not apps
+                or any((app.status or "") not in FINAL_STATUSES for app in apps)
+                or len(apps) <= 1
+            ):
+                incomplete.append(project.id)
+    return incomplete
 
 
 def _user_can_edit(application: Application) -> bool:
@@ -303,10 +365,49 @@ def _collect_statuses() -> List[str]:
 @login_required
 @roles_required("applicant", "admin")
 def list_applications():
+    return render_template("applications.html", **_build_applications_list_context())
+
+
+@bp.route("/list2")
+@login_required
+@roles_required("applicant", "admin")
+def list_applications2():
+    return render_template("applications2.html", **_build_applications_list_context())
+
+
+def _build_applications_list_context() -> dict:
     status = (request.args.get("status") or "").strip()
     keyword = (request.args.get("keyword") or "").strip()
+    project_code = (request.args.get("project") or "").strip()
+    user = session.get("user") or {}
+    owner_param = request.args.get("owner")
+    owner_filter_name = ""
+    owner_filter_id: int | None = None
+    owner_param_provided = owner_param is not None
 
-    query = Application.query.options(joinedload(Application.project))
+    # デフォルト: ログイン者がシステム担当者に存在すればそのID
+    if owner_param is None:
+        default_owner = SystemOwner.query.filter(SystemOwner.name == (user.get("name") or "").strip()).first()
+        if default_owner:
+            owner_filter_id = default_owner.id
+    else:
+        try:
+            owner_filter_id = int(owner_param)
+        except (TypeError, ValueError):
+            owner_filter_name = (owner_param or "").strip()
+
+    exclude_vals = request.args.getlist("exclude_completed")
+    if exclude_vals:
+        last_val = (exclude_vals[-1] or "").lower()
+        exclude_completed = last_val not in {"0", "", "false"}
+    else:
+        exclude_completed = True
+
+    query = (
+        Application.query.options(joinedload(Application.project).joinedload(Project.system_owner))
+        .outerjoin(Project)
+        .outerjoin(SystemOwner, Project.system_owner)
+    )
 
     if status:
         query = query.filter(Application.status == status)
@@ -328,6 +429,21 @@ def list_applications():
             )
         )
 
+    if owner_filter_id is not None:
+        query = query.filter(Project.system_owner_id == owner_filter_id)
+    elif owner_filter_name:
+        query = query.filter(SystemOwner.name == owner_filter_name)
+
+    if project_code:
+        query = query.filter(Project.code == project_code)
+
+    if exclude_completed:
+        incomplete_ids = _incomplete_project_ids()
+        if incomplete_ids:
+            query = query.filter(Application.project_id.in_(incomplete_ids))
+        else:
+            query = query.filter(Application.id == 0)
+
     applications = (
         query.order_by(
             _nulls_last(Application.request_date),
@@ -338,17 +454,24 @@ def list_applications():
 
     pending_count = Application.query.filter(Application.status == "承認待ち").count()
     draft_count = Application.query.filter(Application.status == "下書き").count()
-
+    system_owners = SystemOwner.query.order_by(SystemOwner.id).all()
+    projects = Project.query.order_by(Project.code).all()
     statuses = _collect_statuses()
-    return render_template(
-        "applications.html",
-        applications=applications,
-        statuses=statuses,
-        selected_status=status,
-        keyword=keyword,
-        pending_count=pending_count,
-        draft_count=draft_count,
-    )
+    return {
+        "applications": applications,
+        "statuses": statuses,
+        "selected_status": status,
+        "keyword": keyword,
+        "owner_filter_id": owner_filter_id,
+        "owner_filter_name": owner_filter_name,
+        "owner_param_provided": owner_param_provided,
+        "exclude_completed": exclude_completed,
+        "pending_count": pending_count,
+        "draft_count": draft_count,
+        "system_owners": system_owners,
+        "projects": projects,
+        "selected_project_code": project_code,
+    }
 
 
 @bp.route("/new")
@@ -382,63 +505,37 @@ def application_detail():
     can_edit = _user_can_edit(application) and application.status in _editable_statuses()
     can_approve = _user_can_approve(application)
 
-    workflow_rows: List[dict] = []
+    workflow_entry_template: List[dict[str, str]] = []
+    audit_items: List[dict] = []
     if application.project:
-        entries = _build_workflow_entries_for_project(application.project, application.app_type)
-        departments = {dept.code: dept for dept in (application.project.departments or [])}
+        workflow_entry_template = _build_workflow_template(
+            application.project,
+            application.app_type,
+            application.applicant,
+        )
         audit_events = list(application.audit_events or [])
-        used_event_ids: Set[int] = set()
-        dept_timestamps: dict[str, str] = {}
-        current_level = application.current_level or 0
+        for event in audit_events:
+            raw_note = event.note or ""
+            if "|||" in raw_note:
+                note_parts = raw_note.split("|||")
+                dept_label = note_parts[0] if len(note_parts) > 0 else "-"
+                role_label = note_parts[1] if len(note_parts) > 1 else ""
+                remark = note_parts[2] if len(note_parts) > 2 else ""
+            else:
+                dept_label = "-"
+                role_label = ""
+                remark = raw_note
+            event_entry = {
+                "type": "event",
+                "dept_label": dept_label or "-",
+                "role_label": role_label or "",
+                "actor": event.actor or "",
+                "action": event.action,
+                "timestamp": event.timestamp,
+                "remark": remark or "",
+            }
 
-        def find_approved_timestamp(name: str | None) -> str:
-            if not name:
-                return ""
-            for event in audit_events:
-                if event.id in used_event_ids:
-                    continue
-                actor = (event.actor or "").strip()
-                if not actor or actor != name.strip():
-                    continue
-                action_text = event.action or ""
-                if any(keyword in action_text for keyword in APPROVED_EVENT_KEYWORDS):
-                    used_event_ids.add(event.id)
-                    return event.timestamp.strftime("%Y-%m-%d %H:%M:%S")
-            return ""
-
-        for idx, entry in enumerate(entries):
-            dept_name = entry.department_name
-            if not dept_name and entry.department_code:
-                dept = departments.get(entry.department_code)
-                if dept:
-                    dept_name = dept.name
-
-            approved_at = find_approved_timestamp(entry.name)
-            if approved_at and entry.department_code:
-                dept_timestamps[entry.department_code] = approved_at
-
-            status_label = _workflow_status_label(application, idx, bool(approved_at))
-            if entry.auto_skip:
-                if idx < current_level:
-                    if not approved_at and entry.department_code:
-                        approved_at = dept_timestamps.get(entry.department_code, approved_at or "")
-                    status_label = "承認済み（スキップ）"
-                elif idx == current_level and not approved_at:
-                    status_label = "未着手"
-
-            workflow_rows.append(
-                {
-                    "sequence": idx,
-                    "is_system": entry.role.startswith("system"),
-                    "dept_label": dept_name or entry.department_code or "-",
-                    "role_label": _format_role(entry.role),
-                    "approver": entry.name or "-",
-                    "status": status_label,
-                    "approved_at": approved_at,
-                }
-            )
-
-        workflow_rows.sort(key=lambda row: (0 if row["is_system"] else 1, row["sequence"]))
+            audit_items.append(event_entry)
 
     return render_template(
         "application_detail.html",
@@ -446,7 +543,8 @@ def application_detail():
         attachments=_describe_attachments(application),
         can_edit=can_edit,
         can_approve=can_approve,
-        workflow_rows=workflow_rows,
+        audit_items=audit_items,
+        workflow_entry_template=workflow_entry_template,
         timedelta=timedelta,
     )
 
@@ -495,6 +593,58 @@ def api_application_detail(request_id: str):
         payload["project"] = application.project.to_dict(with_departments=True)
     payload["attachments"] = _describe_attachments(application)
     return jsonify(payload)
+
+
+@bp.post("/api/applications/<string:request_id>/push-next-approver")
+@login_required
+@roles_required("applicant", "admin")
+def api_push_next_approver(request_id: str):
+    application = (
+        Application.query.options(joinedload(Application.project))
+        .filter(Application.request_id == request_id)
+        .first_or_404()
+    )
+    if not (application.next_approver or "").strip():
+        return jsonify({"message": "次承認者が未設定のため通知できません。"}), 400
+
+    ok = notify_next_approver_slack_only(application, application.next_approver)
+    if not ok:
+        return jsonify({"message": "Slack DM通知に失敗しました。"}), 500
+
+    dept_label = _first_project_department_label(application.project) if application.project else "-"
+    note = f"{dept_label}|||-|||Push通知(DM)"
+    audit = ApplicationAudit(
+        application=application,
+        action="Push通知",
+        actor=((session.get("user") or {}).get("name") or (session.get("user") or {}).get("email") or ""),
+        note=note,
+    )
+    db.session.add(audit)
+    db.session.commit()
+
+    return jsonify({"ok": True, "message": "次承認者へSlack DMを送信しました。"})
+
+
+@bp.get("/api/applications/workflow-preview")
+@login_required
+def api_workflow_preview():
+    project_code = (request.args.get("projectCode") or "").strip()
+    app_type = (request.args.get("appType") or "").strip()
+    applicant = (request.args.get("applicant") or "").strip()
+    if not project_code or not app_type:
+        return jsonify({"entries": []})
+    project = (
+        Project.query.options(joinedload(Project.departments))
+        .filter(Project.code == project_code)
+        .first()
+    )
+    if not project:
+        return jsonify({"entries": []}), 404
+    if not applicant:
+        user = session.get("user") or {}
+        applicant = (user.get("name") or user.get("email") or "").strip()
+    entries = _build_workflow_template(project, app_type, applicant)
+    return jsonify({"entries": entries})
 
 
 @bp.get("/api/applications/next-types/<string:project_code>")
@@ -600,15 +750,26 @@ def api_create_application():
     applicant = (data.get("applicant") or "").strip()
     request_date_raw = (data.get("requestDate") or "").strip()
     description = (data.get("description") or "").strip()
+    system_id_raw = (data.get("systemId") or "").strip()
     custom_request_id = (data.get("requestId") or "").strip()
     save_mode = (data.get("saveMode") or "submit").lower()
 
     if not project_code:
-        return jsonify({"message": "プロジェクトを選択してください。"}), 400
+        return jsonify({"message": "プロジェクトコードは必須です。"}), 400
     if not app_type:
-        return jsonify({"message": "申請種別を選択してください。"}), 400
+        return jsonify({"message": "申請種別は必須です。"}), 400
     if not applicant:
-        return jsonify({"message": "申請者情報を取得できません。再度サインインしてください。"}), 400
+        return jsonify({"message": "申請者は必須です。"}), 400
+
+    system = None
+    if system_id_raw:
+        try:
+            system_id_val = int(system_id_raw)
+        except ValueError:
+            return jsonify({"message": "システムIDは数値で指定してください。"}), 400
+        system = System.query.filter(System.id == system_id_val).first()
+        if not system:
+            return jsonify({"message": "指定されたシステムが存在しません。"}), 404
 
     try:
         request_date = datetime.strptime(request_date_raw, "%Y-%m-%d").date()
@@ -622,6 +783,9 @@ def api_create_application():
     )
     if not project:
         return jsonify({"message": f"プロジェクトコード「{project_code}」は存在しません。"}), 404
+    if system:
+        project.system = system
+
 
     try:
         _validate_app_type(project, app_type)
@@ -687,10 +851,13 @@ def api_create_application():
     # 申請時の監査ログを1行追加（部門=申請者の部門、役職は「-」）
     if save_mode != "draft":
         dept_label = _first_project_department_label(project)
-        audit_note = f"{dept_label}|||{'-'}|||"
+        audit_note = f"{dept_label}|||{'-'}|||{description}"
         audit = ApplicationAudit(application=application, action="申請", actor=applicant, note=audit_note)
         db.session.add(audit)
         db.session.commit()
+
+        if application.next_approver:
+            notify_next_approver(application, application.next_approver)
 
     if save_mode == "draft":
         flash(f"申請ID「{request_id}」の下書きを保存しました。", "success")
@@ -775,6 +942,9 @@ def api_update_application(request_id: str):
         db.session.add(audit)
 
     db.session.commit()
+
+    if submit_requested and application.next_approver:
+        notify_next_approver(application, application.next_approver)
 
     if submit_requested:
         flash(f"申請ID「{request_id}」を提出しました。", "success")

@@ -1,23 +1,22 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">承認待ち一覧</h1>
-<p class="hint">承認待ち件数: {{ pending_count }} 件</p>
+<h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">承認一覧</h1>
+<p class="hint approval-counts">未承認 {{ unapproved_count }} 件 / 承認済 {{ approved_count }} 件</p>
 
 <form method="get" class="card" style="margin-bottom:18px;">
-  <div class="grid" style="align-items:flex-end;">
-    <div>
-      <label>キーワード</label>
-      <input
-        type="text"
-        name="keyword"
-        value="{{ keyword }}"
-        placeholder="申請ID / ドキュメント名 / プロジェクト名 / 申請者 など"
-      >
+  <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+    <div style="flex:0 0 10%; min-width:120px;">
+      <label>状態</label>
+      <select name="state">
+        {% for value, label in state_options %}
+          <option value="{{ value }}" {% if selected_state == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
     </div>
-    <div style="text-align:right;">
+    <div class="actions" style="flex:0 0 auto; margin:0 0 0 auto; gap:8px;">
       <button type="submit" class="btn secondary">絞り込む</button>
-      <a href="{{ url_for('approvals.pending') }}" class="btn secondary" style="margin-left:8px;">クリア</a>
+      <a href="{{ url_for('approvals.pending') }}" class="btn secondary">クリア</a>
     </div>
   </div>
 </form>
@@ -26,13 +25,14 @@
   <table class="table-nowrap">
     <thead>
       <tr>
-        <th class="col-id">申請ID</th>
-        <th class="col-doc">ドキュメント名</th>
-        <th class="col-project">プロジェクト</th>
-        <th class="col-type">申請種別</th>
-        <th class="col-applicant">申請者</th>
-        <th class="col-date">申請日</th>
-        <th class="col-approver">現在の承認者</th>
+        <th class="col-id" style="text-align:center;">申請ID</th>
+        <th class="col-doc" style="text-align:center;">文書名</th>
+        <th class="col-project" style="text-align:center;">プロジェクト</th>
+        <th class="col-type" style="text-align:center;">申請種別</th>
+        <th class="col-applicant" style="text-align:center;">申請者</th>
+        <th class="col-date" style="text-align:center;">申請日</th>
+        <th class="col-status" style="text-align:center;">状態</th>
+        <th class="col-approver" style="text-align:center;">次承認者</th>
       </tr>
     </thead>
     <tbody>
@@ -47,12 +47,13 @@
             <td class="col-type td-truncate" title="{{ app.app_type }}">{{ app.app_type }}</td>
             <td class="col-applicant td-truncate" title="{{ app.applicant }}">{{ app.applicant }}</td>
             <td class="col-date cell-nowrap">{{ app.request_date.strftime('%Y-%m-%d') if app.request_date else '' }}</td>
+            <td class="col-status" style="text-align:center;">{{ app.approval_state }}</td>
             <td class="col-approver td-truncate" title="{{ app.next_approver or '' }}">{{ app.next_approver or '' }}</td>
           </tr>
         {% endfor %}
       {% else %}
         <tr>
-          <td colspan="7" style="text-align:center; padding:14px; color:#6b7280;">承認待ちの申請はありません。</td>
+          <td colspan="8" style="text-align:center; padding:14px; color:#6b7280;">承認一覧に該当する申請はありません。</td>
         </tr>
       {% endif %}
     </tbody>

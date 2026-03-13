@@ -1,50 +1,167 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1 class="page-title">システム向け仕様説明</h1>
+<h1 class="page-title">仕様書</h1>
 
-<div class="card">
-  <h2>1. 外部データ連携</h2>
-  <ul class="notice-list">
-    <li><strong>部門マスタ</strong>: Server=regulus / Database=AccountManagement の <code>dbo.Department</code> を参照し、<code>IsApprovalDept = 1</code> かつ <code>DeleteDt IS NULL</code> のレコードのみ表示します。</li>
-    <li><strong>システム担当者マスタ</strong>: 同 DB の <code>employee</code> テーブルから <code>DepartmentCD IN SYSTEM_APPROVAL_DEPARTMENT_CODES</code>、<code>Status = 1</code>、<code>EmployeeNo</code> が「E」で始まる社員を取得し、<code>AD</code> 列の値（例: <code>m-mori</code>）を Entra ID として扱います。</li>
-  </ul>
-</div>
+<section class="card">
+  <h2>概要</h2>
+  <p>SD-PASS 承認プロセスは、システム変更申請を一本化し部門承認のワークフローで処理することで、プロジェクト横断の完了履歴を可視化します。</p>
+</section>
 
-<div class="card">
-  <h2>2. システム部門の判定</h2>
-  <ul class="notice-list">
-    <li><code>SYSTEM_APPROVAL_DEPARTMENT_CODES</code> 環境変数にシステム部門の DepartmentCD をカンマ区切りで設定します（例: <code>D000013</code>）。</li>
-    <li>システム GM / DM は、上記コードに一致する Department の GM / DM 情報を参照して決定します。</li>
-    <li>システム担当者マスタの候補抽出、承認フロー、管理者フラグ判定で同じ設定を使用します。</li>
-    <li>オーナー部門が複数ある場合は、各部門の GM / DM が承認します（順不同）。同一人物が GM / DM を兼任している場合は 1 ステップとして扱います。</li>
-  </ul>
-</div>
+<section class="card">
+  <h2>ロールとアクセス</h2>
+  <table>
+    <thead>
+      <tr><th>ロール</th><th>アクセス可能なメニュー</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>承認者（approver）</td>
+        <td>
+          <ul>
+            <li>ホーム、承認一覧、プロジェクト、部門、利用ガイド</li>
+          </ul>
+        </td>
+      </tr>
+      <tr>
+        <td>システム担当者（system_owner）</td>
+        <td>
+          <ul>
+            <li>全メニューアクセス可能</li>
+          </ul>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>
 
-<div class="card">
-  <h2>3. 認証とセッション管理</h2>
-  <ul class="notice-list">
-    <li>Azure Entra ID の Authorization Code Flow を利用します。<code>AZURE_TENANT_ID</code> / <code>AZURE_CLIENT_ID</code> / <code>AZURE_CLIENT_SECRET</code> / <code>AZURE_REDIRECT_URI</code> を .env に設定します。</li>
-    <li>サインイン後、<code>session["user"]</code> に name / email / entra_id / is_admin を格納し、is_admin はシステム担当者マスタを参照して常に最新状態を反映します。</li>
-    <li>ログアウトは <code>auth.signout</code> に遷移し、セッション情報を破棄します。</li>
-  </ul>
-</div>
+<section class="card">
+  <h2>エンティティモデルとテーブル定義</h2>
+  <h3>エンティティモデル</h3>
+  <table>
+    <thead>
+      <tr><th>エンティティ</th><th>論理名</th><th>説明</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Department</td><td>部門マスタ</td><td>外部部門マスタの GM/DM 情報をキャッシュし、承認ワークフローで使用。</td></tr>
+      <tr><td>System</td><td>システム情報</td><td>プロジェクトを分類・紐づけるために利用する概念。</td></tr>
+      <tr><td>SystemOwner</td><td>システム担当者</td><td>Entra ID と担当者名・`is_admin` のフラグを保持し、編集制御やシステム管理権限を判断。</td></tr>
+      <tr><td>Project</td><td>プロジェクト</td><td>会計年度や開発区分・所属部門・オーナーとの関係、申請との紐づけ情報を持つ。</td></tr>
+      <tr><td>Application</td><td>申請</td><td>申請ステータス・次承認者・現在レベル・添付ファイル情報などを含む。</td></tr>
+      <tr><td>ApplicationAudit</td><td>承認履歴</td><td>申請に紐づく承認履歴。アクション、担当者、備考、タイムスタンプを保持。</td></tr>
+    </tbody>
+  </table>
 
-<div class="card">
-  <h2>4. 添付ファイルと保存形式</h2>
-  <ul class="notice-list">
-    <li>添付ファイルは最大 5 件。サーバー側では <code>UPLOAD_FOLDER</code> に保存し、DB にはファイル名を改行区切りで保持します。</li>
-    <li>新規申請時のドキュメント名はサーバー側で自動生成し、申請種別や連番と紐づけています。</li>
-    <li>ファイルサイズや許可拡張子の制限を変更する場合は Config（例: <code>MAX_CONTENT_LENGTH</code>）とバリデーション処理を更新してください。</li>
-  </ul>
-</div>
+  <h3>テーブル定義</h3>
+  <h4>departments(部門)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>部門ID</td><td>Integer、PK</td></tr>
+      <tr><td>code</td><td>部門コード</td><td>Unicode(20)、NOT NULL・UNIQUE、`project_departments` との紐付けキー</td></tr>
+      <tr><td>name</td><td>部門名</td><td>Unicode(120)、NOT NULL</td></tr>
+      <tr><td>org</td><td>組織</td><td>Unicode(120)、NULLABLE</td></tr>
+      <tr><td>gm</td><td>部門長</td><td>Unicode(120)、NULLABLE、ワークフローで GM 承認者として利用</td></tr>
+      <tr><td>dm</td><td>グループ長</td><td>Unicode(120)、NULLABLE、ワークフローで DM 承認者として利用</td></tr>
+      <tr><td>created_at</td><td>作成日時</td><td>DateTime、NOT NULL（`TimestampMixin`）</td></tr>
+      <tr><td>updated_at</td><td>更新日時</td><td>DateTime、NOT NULL（`TimestampMixin`）</td></tr>
+    </tbody>
+  </table>
 
-<div class="card">
-  <h2>5. 監査とログ</h2>
-  <ul class="notice-list">
-    <li>監査メニューでは承認済みレコードを年度で検索し、CSV 出力します。全ての日時は YYYY-MM-DD 表記です。</li>
-    <li>承認操作やステータス遷移は audit_log テーブルに記録します（操作種別、操作者、タイムスタンプ）。</li>
-    <li>テンプレートおよび CSV は UTF-8（BOM 無し）で出力して文字化けを防止しています。</li>
-  </ul>
-</div>
+  <h4>systems(システム)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>システムID</td><td>Integer、PK</td></tr>
+      <tr><td>name</td><td>システム名</td><td>Unicode(120)、NOT NULL・UNIQUE</td></tr>
+      <tr><td>description</td><td>説明</td><td>UnicodeText、NULLABLE</td></tr>
+      <tr><td>created_at</td><td>作成日時</td><td>DateTime、NOT NULL</td></tr>
+      <tr><td>updated_at</td><td>更新日時</td><td>DateTime、NOT NULL</td></tr>
+    </tbody>
+  </table>
+
+  <h4>system_owners(システム担当者)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>システム担当者ID</td><td>Integer、PK</td></tr>
+      <tr><td>entra_id</td><td>Entra ID</td><td>Unicode(120)、NOT NULL・UNIQUE、Azure Entra ID の小文字比較</td></tr>
+      <tr><td>name</td><td>担当者名</td><td>Unicode(120)、NOT NULL</td></tr>
+      <tr><td>is_admin</td><td>管理者フラグ</td><td>Boolean、NOT NULL、デフォルト False</td></tr>
+      <tr><td>created_at</td><td>作成日時</td><td>DateTime、NOT NULL</td></tr>
+      <tr><td>updated_at</td><td>更新日時</td><td>DateTime、NOT NULL</td></tr>
+    </tbody>
+  </table>
+
+  <h4>projects(プロジェクト)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>プロジェクトID</td><td>Integer、PK</td></tr>
+      <tr><td>code</td><td>プロジェクトコード</td><td>Unicode(32)、NOT NULL・UNIQUE、`masters.routes` で生成</td></tr>
+      <tr><td>fiscal_year</td><td>会計年度</td><td>Unicode(20)、NOT NULL</td></tr>
+      <tr><td>dev_type</td><td>開発区分</td><td>Unicode(20)、NOT NULL、`utils/workflow.APP_TYPES_BY_DEVTYPE` 参照</td></tr>
+      <tr><td>name</td><td>プロジェクト名</td><td>Unicode(255)、NOT NULL</td></tr>
+      <tr><td>description</td><td>説明</td><td>UnicodeText、NULLABLE</td></tr>
+      <tr><td>owner</td><td>オーナー</td><td>Unicode(120)、NULLABLE</td></tr>
+      <tr><td>created_on</td><td>作成日</td><td>Date、NOT NULL</td></tr>
+      <tr><td>release_date</td><td>リリース予定日</td><td>Date、NULLABLE</td></tr>
+      <tr><td>system_owner_id</td><td>システム担当者ID</td><td>Integer、NULLABLE（`system_owners.id` を参照）</td></tr>
+      <tr><td>system_id</td><td>システムID</td><td>Integer、NULLABLE（`systems.id` を参照）</td></tr>
+      <tr><td>created_at</td><td>作成日時</td><td>DateTime、NOT NULL</td></tr>
+      <tr><td>updated_at</td><td>更新日時</td><td>DateTime、NOT NULL</td></tr>
+    </tbody>
+  </table>
+
+  <h4>project_departments(プロジェクトオーナー部門)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>project_id</td><td>プロジェクトID</td><td>Integer、PK・FK（`projects.id`）</td></tr>
+      <tr><td>department_id</td><td>部門ID</td><td>Integer、PK・FK（`departments.id`）</td></tr>
+    </tbody>
+  </table>
+
+  <h4>applications(申請)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>申請ID</td><td>Integer、PK</td></tr>
+      <tr><td>request_id</td><td>申請コード</td><td>Unicode(32)、NOT NULL・UNIQUE（`AP-YYYYMMDD-XXX` 形式）</td></tr>
+      <tr><td>doc_name</td><td>帳票名</td><td>Unicode(255)、NOT NULL（`project.name + app_type`）</td></tr>
+      <tr><td>applicant</td><td>申請者</td><td>Unicode(120)、NOT NULL</td></tr>
+      <tr><td>request_date</td><td>申請日</td><td>Date、NOT NULL</td></tr>
+      <tr><td>app_type</td><td>申請種別</td><td>Unicode(120)、NOT NULL（`WorkflowEntry` 参照）</td></tr>
+      <tr><td>status</td><td>ステータス</td><td>Unicode(20)、NOT NULL（ステータス遷移を `applications/routes.py` で制御）</td></tr>
+      <tr><td>description</td><td>説明</td><td>UnicodeText、NULLABLE</td></tr>
+      <tr><td>attachment</td><td>添付ファイル情報</td><td>Unicode(255)、NULLABLE（`stored|label` 改行区切り）</td></tr>
+      <tr><td>next_approver</td><td>次承認者</td><td>Unicode(120)、NULLABLE（通知先の名前）</td></tr>
+      <tr><td>current_dept_idx</td><td>現在部門インデックス</td><td>Integer、NULLABLE（ワークフローの部門順序）</td></tr>
+      <tr><td>current_level</td><td>現在承認レベル</td><td>Integer、NULLABLE</td></tr>
+      <tr><td>project_id</td><td>プロジェクトID</td><td>Integer、NOT NULL（`projects.id`）</td></tr>
+      <tr><td>created_at</td><td>作成日時</td><td>DateTime、NOT NULL</td></tr>
+      <tr><td>updated_at</td><td>更新日時</td><td>DateTime、NOT NULL</td></tr>
+    </tbody>
+  </table>
+
+  <h4>application_audit_events(承認履歴)</h4>
+  <table>
+    <thead><tr><th>カラム</th><th>論理名</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>監査イベントID</td><td>Integer、PK</td></tr>
+      <tr><td>application_id</td><td>申請ID</td><td>Integer、NOT NULL（`applications.id`）</td></tr>
+      <tr><td>timestamp</td><td>タイムスタンプ</td><td>DateTime、NOT NULL（`datetime.utcnow`）</td></tr>
+      <tr><td>action</td><td>操作</td><td>Unicode(120)、NOT NULL（申請・承認・差戻しなど）</td></tr>
+      <tr><td>actor</td><td>担当者</td><td>Unicode(120)、NULLABLE（`session["user"]` など）</td></tr>
+      <tr><td>note</td><td>備考</td><td>Unicode(255)、NULLABLE（`dept_label|||role_label|||remark` 形式）</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>エンティティ図</h2>
+  <p>以下は ER 図で表現したエンティティ間の関係です。</p>
+  <img src="{{ url_for('static', filename='dbo.png') }}" alt="エンティティ図" style="max-width:100%;border:1px solid #ccc;">
+</section>
+
 {% endblock %}

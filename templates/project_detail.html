@@ -2,7 +2,7 @@
 
 {% block content %}
 <h1 style="margin:0 0 16px 0; font-size:22px; font-weight:600; color:#0b4f84;">プロジェクト詳細</h1>
-<p id="projectDetailFeedback" class="hint">登録済みのプロジェクト情報を参照します。</p>
+<p id="projectDetailFeedback" class="hint">プロジェクト情報を取得しました。</p>
 
 <div class="card detail-card">
   <div class="detail-grid">
@@ -38,19 +38,51 @@
       <label>リリース予定日</label>
       <input id="fieldReleaseDate" type="text" readonly>
     </div>
-    <div class="detail-span">
+    <div style="grid-column: 1 / span 1;">
       <label>オーナー部門</label>
-      <textarea id="fieldDepartments" rows="4" readonly></textarea>
+      <textarea id="fieldDepartments" rows="3" style="width:100%; max-width:240px;" readonly></textarea>
     </div>
-    <div class="detail-span">
+    <div style="grid-column: 2 / span 1;">
       <label>概要</label>
-      <textarea id="fieldDescription" rows="4" readonly></textarea>
+      <textarea id="fieldDescription" rows="3" style="width:100%; max-width:240px;" readonly></textarea>
     </div>
   </div>
-  {% if can_edit %}
-    <div class="actions" style="justify-content:flex-end; margin-top:14px;">
-      <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">編集ページへ</a>
+
+  <div style="margin-top:16px; width:100%; max-width:900px; min-width:520px;">
+    <h2 style="margin:0 0 8px 0; font-size:16px; color:#0b4f84;">進捗状況</h2>
+    <div style="overflow-x:auto;">
+      <table class="table-nowrap" style="width:100%; table-layout:fixed;">
+        <colgroup>
+          <col style="width:20%;">
+          <col style="width:20%;">
+          <col style="width:20%;">
+          <col style="width:20%;">
+          <col style="width:20%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>申請ID</th>
+            <th>申請種別</th>
+            <th>申請者</th>
+            <th>申請日</th>
+            <th>完了日</th>
+          </tr>
+        </thead>
+        <tbody id="applicationsTableBody">
+          <tr><td colspan="5" style="text-align:center; color:#6b7280;">申請データがありません。</td></tr>
+        </tbody>
+      </table>
     </div>
+  </div>
+
+  {% if can_edit %}
+    <div class="actions" style="justify-content:flex-end; margin-top:14px; gap:8px;">
+      <button class="btn secondary" id="deleteProjectBtn" style="background:#ef4444; border-color:#ef4444;">削除</button>
+      <a href="{{ url_for('masters.project_edit') }}?code={{ request.args.get('code','') }}" class="btn">プロジェクトを編集</a>
+    </div>
+    <p id="deleteProjectHint" class="hint" style="margin:4px 0 0 0; font-size:0.85rem; color:#6b7280; display:none;">
+      申請データが存在するため削除できません。
+    </p>
   {% endif %}
 </div>
 {% endblock %}
@@ -61,6 +93,19 @@ const params = new URLSearchParams(window.location.search);
 const projectCode = params.get('code');
 const feedback = document.getElementById('projectDetailFeedback');
 const detailApiTemplate = "{{ url_for('masters.api_get_project', code='__CODE__') }}";
+const deleteApiTemplate = "{{ url_for('masters.api_delete_project', code='__CODE__') }}";
+const deleteBtn = document.getElementById('deleteProjectBtn');
+const deleteHint = document.getElementById('deleteProjectHint');
+
+const updateDeleteButton = (canDelete) => {
+  if (!deleteBtn) return;
+  deleteBtn.hidden = !canDelete;
+  deleteBtn.disabled = !canDelete;
+  if (deleteHint) {
+    deleteHint.style.display = canDelete ? 'none' : 'block';
+  }
+  deleteBtn.style.display = canDelete ? 'inline-flex' : 'none';
+};
 
 const setFeedback = (message, isError = false) => {
   feedback.textContent = message;
@@ -84,6 +129,37 @@ const populate = (project) => {
   document.getElementById('fieldReleaseDate').value = project.releaseDate || '';
   document.getElementById('fieldDepartments').value = formatDepartments(project.departments);
   document.getElementById('fieldDescription').value = project.description || '';
+
+  const appsBody = document.getElementById('applicationsTableBody');
+  appsBody.innerHTML = '';
+  const apps = project.applications || [];
+  const canDeleteProject = apps.length === 0;
+  updateDeleteButton(canDeleteProject);
+  // progressSequence は loadProject 内で設定
+  const allTypes = (window.progressSequence && window.progressSequence.length)
+    ? window.progressSequence
+    : apps.map((a) => a.appType);
+
+  if (!allTypes.length) {
+    appsBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#6b7280;">申請データがありません。</td></tr>';
+  } else {
+    const existingMap = new Map();
+    apps.forEach((app) => {
+      if (app.appType) existingMap.set(app.appType, app);
+    });
+    allTypes.forEach((t) => {
+      const app = existingMap.get(t) || { appType: t };
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${app.requestId ? `<a href="{{ url_for('applications.application_detail') }}?id=${encodeURIComponent(app.requestId)}">${app.requestId}</a>` : ''}</td>
+        <td>${app.appType || ''}</td>
+        <td>${app.applicant || ''}</td>
+        <td>${app.requestDate || ''}</td>
+        <td>${app.completedAt || ''}</td>
+      `;
+      appsBody.appendChild(tr);
+    });
+  }
 };
 
 const loadProject = async () => {
@@ -93,6 +169,13 @@ const loadProject = async () => {
     return;
   }
   const detailApi = detailApiTemplate.replace('__CODE__', encodeURIComponent(projectCode));
+  // 進捗全体のシーケンスを取得
+  try {
+    const seqResp = await fetchJson("{{ url_for('applications.api_next_app_types', project_code='__CODE__') }}".replace('__CODE__', encodeURIComponent(projectCode)));
+    window.progressSequence = seqResp.sequence || [];
+  } catch (e) {
+    window.progressSequence = [];
+  }
   try {
     const project = await fetchJson(detailApi);
     populate(project);
@@ -103,5 +186,23 @@ const loadProject = async () => {
 };
 
 document.addEventListener('DOMContentLoaded', loadProject);
+
+{% if can_edit %}
+if (deleteBtn) {
+  deleteBtn.addEventListener('click', async () => {
+    if (!projectCode) return;
+    const ok = confirm('このプロジェクトを削除しますか？（申請が1件もない場合のみ削除できます）');
+    if (!ok) return;
+    const deleteApi = deleteApiTemplate.replace('__CODE__', encodeURIComponent(projectCode));
+    try {
+      await fetchJson(deleteApi, { method: 'DELETE' });
+      alert('削除しました。プロジェクト一覧に戻ります。');
+      window.location.href = "{{ url_for('masters.projects') }}";
+    } catch (err) {
+      setFeedback(err.message || '削除に失敗しました。', true);
+    }
+  });
+}
+{% endif %}
 </script>
 {% endblock %}

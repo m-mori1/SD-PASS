@@ -32,8 +32,12 @@
       <label for="createProjectName">プロジェクト名</label>
       <input id="createProjectName" type="text" placeholder="例: 基幹システム刷新" required>
     </div>
-    <!-- システムは画面に出さず、自動選択用の hidden -->
-    <input id="createSystemId" type="hidden">
+    <div>
+      <label for="createSystemId">システム</label>
+      <select id="createSystemId" required style="max-width: 220px;">
+        <option value="">選択してください</option>
+      </select>
+    </div>
     <!-- 3段目 -->
     <div>
       <label for="createSystemOwner">システム担当者</label>
@@ -117,9 +121,11 @@ const populateSelects = () => {
     .concat(owners.map((o) => `<option value="${o.id}">${o.name}</option>`))
     .join('');
 
-  if (systems.length > 0) {
-    systemIdInput.value = systems[0].id;
-  }
+  systemIdInput.innerHTML = systems.length
+    ? ['<option value="">選択してください</option>']
+        .concat(systems.map((s) => `<option value="${s.id}">${s.name}</option>`))
+        .join('')
+    : '<option value="">システムマスタがありません</option>';
 };
 
 document.addEventListener('DOMContentLoaded', async () => {

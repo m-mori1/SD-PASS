@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Iterable, List, Sequence
 
 from flask import abort, current_app, jsonify, redirect, render_template, request, session, url_for
@@ -156,11 +156,49 @@ def _default_owner_department_codes() -> list[str]:
     return list(codes)
 
 
+def _is_project_completed(project: Project) -> bool:
+    """プロジェクトの完了判定。全ステップ完了のみ完了、それ以外は未完了。"""
+    final_statuses = ("承認済み", "完了")
+    apps = list(project.applications or [])
+    sequence = APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
+
+    if sequence:
+        done_types = {app.app_type for app in apps if (app.status or "") in final_statuses}
+        return all(step in done_types for step in sequence)
+
+    # シーケンス未定義: 0件または1件のみ完了の場合は未完了扱い
+    if not apps or len(apps) <= 1:
+        return False
+    return all((app.status or "") in final_statuses for app in apps)
+
+
 @bp.route("/projects")
 @login_required
 def projects():
     can_edit = user_has_role("system_owner") or user_has_role("admin")
-    return render_template("projects.html", can_edit=can_edit)
+    user = session.get("user") or {}
+    current_name = (user.get("name") or "").strip()
+    systems = System.query.order_by(System.id.asc()).all()
+    system_owners = SystemOwner.query.order_by(SystemOwner.id.asc()).all()
+    from datetime import date
+    current_year = date.today().year
+    # プロジェクト新規作成と同じ年度セット（当年度〜+2年の12月期）
+    fiscal_years = [
+        f"{current_year}年12月期",
+        f"{current_year + 1}年12月期",
+        f"{current_year + 2}年12月期",
+    ]
+    current_fiscal = f"{current_year}年12月期"
+    return render_template(
+        "projects.html",
+        can_edit=can_edit,
+        current_user_name=current_name,
+        systems=systems,
+        system_owners=system_owners,
+        current_year=current_year,
+        current_fiscal=current_fiscal,
+        fiscal_years=fiscal_years,
+    )
 
 
 @bp.route("/projects/new")
@@ -216,6 +254,15 @@ def system_owners():
     return render_template("system_owners.html")
 
 
+@bp.route("/systems")
+@login_required
+def systems():
+    if not user_has_role("system_owner"):
+        abort(403)
+    can_edit = True
+    return render_template("systems.html", can_edit=can_edit)
+
+
 @bp.get("/api/departments")
 @login_required
 def api_list_departments():
@@ -244,8 +291,48 @@ def api_list_system_owners():
 @bp.get("/api/systems")
 @login_required
 def api_list_systems():
-    systems = System.query.order_by(System.name.asc()).all()
+    if not user_has_role("system_owner"):
+        return _json_error("権限がありません。", 403)
+    systems = System.query.order_by(System.id.asc()).all()
     return jsonify([{"id": s.id, "name": s.name, "description": s.description} for s in systems])
+
+
+@bp.post("/api/systems")
+@login_required
+def api_create_system():
+    if not user_has_role("system_owner"):
+        return _json_error("権限がありません。", 403)
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    description = (data.get("description") or "").strip()
+    if not name:
+        return _json_error("Name は必須です。")
+    if System.query.filter(System.name == name).first():
+        return _json_error("同名のシステムが既に存在します。", 409)
+    system = System(name=name, description=description)
+    db.session.add(system)
+    db.session.commit()
+    return jsonify({"id": system.id, "name": system.name, "description": system.description}), 201
+
+
+@bp.put("/api/systems/<int:system_id>")
+@login_required
+def api_update_system(system_id: int):
+    if not user_has_role("system_owner"):
+        return _json_error("権限がありません。", 403)
+    system = System.query.filter(System.id == system_id).first_or_404()
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    description = (data.get("description") or "").strip()
+    if not name:
+        return _json_error("Name は必須です。")
+    duplicate = System.query.filter(System.name == name, System.id != system.id).first()
+    if duplicate:
+        return _json_error("同名のシステムが既に存在します。", 409)
+    system.name = name
+    system.description = description
+    db.session.commit()
+    return jsonify({"id": system.id, "name": system.name, "description": system.description})
 
 
 @bp.post("/api/system_owners")
@@ -324,6 +411,16 @@ def _project_has_open_steps(project: Project) -> bool:
 def api_list_projects():
     available_only = request.args.get("available") == "1"
     final_statuses = ("承認済み", "完了")
+    fiscal_year = (request.args.get("fiscalYear") or "").strip()
+    system_id_raw = (request.args.get("systemId") or "").strip()
+    owner_name = (request.args.get("owner") or "").strip()
+    state_filter = (request.args.get("state") or "").strip()  # completed / unfinished / ''
+    system_id = None
+    if system_id_raw:
+        try:
+            system_id = int(system_id_raw)
+        except ValueError:
+            system_id = None
 
     projects = (
         Project.query.options(
@@ -331,9 +428,27 @@ def api_list_projects():
             joinedload(Project.system_owner),
             joinedload(Project.system),
             joinedload(Project.applications),
-        )
+        ).outerjoin(SystemOwner)
     )
+    if fiscal_year:
+        projects = projects.filter(Project.fiscal_year == fiscal_year)
+    if system_id is not None:
+        projects = projects.filter(Project.system_id == system_id)
+    if owner_name:
+        # システム担当者名に完全一致
+        projects = projects.filter(SystemOwner.name == owner_name)
     projects = projects.order_by(Project.code.asc()).all()
+
+    filtered: list[Project] = []
+    for project in projects:
+        is_completed = _is_project_completed(project)
+        if state_filter == "completed" and not is_completed:
+            continue
+        if state_filter == "unfinished" and is_completed:
+            continue
+        project._state_completed = is_completed  # 後続のpayload生成用
+        filtered.append(project)
+    projects = filtered
 
     if available_only:
         filtered = []
@@ -357,7 +472,15 @@ def api_list_projects():
                 filtered.append(project)
         projects = filtered
 
-    return jsonify([project.to_dict() for project in projects])
+    payload = []
+    for project in projects:
+        entry = project.to_dict()
+        entry["applications"] = [{"status": app.status} for app in (project.applications or [])]
+        is_completed = getattr(project, "_state_completed", _is_project_completed(project))
+        entry["state"] = "completed" if is_completed else "unfinished"
+        payload.append(entry)
+
+    return jsonify(payload)
 
 
 @bp.get("/api/projects/<string:code>")
@@ -368,12 +491,62 @@ def api_get_project(code: str):
             joinedload(Project.departments),
             joinedload(Project.system_owner),
             joinedload(Project.system),
+            joinedload(Project.applications).joinedload(Application.audit_events),
         )
         .filter(Project.code == code)
         .first_or_404()
     )
-    return jsonify(project.to_dict())
 
+    payload = project.to_dict()
+    app_rows = []
+    final_statuses = ("承認済み", "完了")
+
+    for app in project.applications or []:
+        audits = list(app.audit_events or [])
+
+        def _fmt_dt(dt_obj):
+            if not dt_obj:
+                return ""
+            return (dt_obj + timedelta(hours=9)).strftime("%Y-%m-%d %H:%M:%S")
+
+        submitted_at_dt = None
+        if audits:
+            submitted_at_dt = min((ae.timestamp for ae in audits), default=None)
+        if not submitted_at_dt:
+            submitted_at_dt = getattr(app, "created_at", None)
+        if not submitted_at_dt and app.request_date:
+            submitted_at_dt = datetime.combine(app.request_date, datetime.min.time())
+        submitted_at = _fmt_dt(submitted_at_dt)
+
+        completed_at_dt = None
+        approved_events = [
+            ae.timestamp
+            for ae in audits
+            if any(keyword in (ae.action or "") for keyword in ("承認", "完了"))
+        ]
+        if (app.status or "") in final_statuses:
+            if approved_events:
+                completed_at_dt = max(approved_events)
+            else:
+                if getattr(app, "updated_at", None):
+                    completed_at_dt = app.updated_at
+                elif app.request_date:
+                    completed_at_dt = datetime.combine(app.request_date, datetime.min.time())
+        completed_at = _fmt_dt(completed_at_dt)
+
+        app_rows.append(
+            {
+                "requestId": app.request_id,
+                "appType": app.app_type,
+                "applicant": app.applicant or "",
+                "requestDate": submitted_at,
+                "status": app.status or "",
+                "completedAt": completed_at,
+            }
+        )
+
+    payload["applications"] = app_rows
+    return jsonify(payload)
 
 @bp.post("/api/projects")
 @login_required
@@ -500,6 +673,7 @@ def api_delete_project(code: str):
     project = Project.query.filter(Project.code == code).first_or_404()
     if project.applications:
         return _json_error("このプロジェクトには申請データが存在するため削除できません。", 409)
+    project.departments = []
     db.session.delete(project)
     db.session.commit()
     return ("", 204)

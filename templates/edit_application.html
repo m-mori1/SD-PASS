@@ -183,6 +183,16 @@
     return false;
   };
 
+  let submitting = false;
+  const setSubmitting = (value) => {
+    submitting = value;
+    submitBtn.disabled = value;
+    saveOnlyBtn.disabled = value;
+    if (value) {
+      showMessage("申請を処理中です。しばらくお待ちください。");
+    }
+  };
+
   const submitForm = async () => {
     const mode = actionInput.value || "update";
     if (!validateBeforeSubmit(mode)) {
@@ -204,11 +214,15 @@
       showMessage(error.message, true);
     } finally {
       actionInput.value = "update";
+      setSubmitting(false);
     }
   };
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
     submitForm();
   });
 
@@ -220,6 +234,7 @@
   submitBtn.addEventListener("click", () => {
     actionInput.value = "submit";
     form.requestSubmit();
+    setSubmitting(true);
   });
 
   updateAttachmentButtons();

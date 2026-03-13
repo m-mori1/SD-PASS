@@ -1,7 +1,8 @@
 from flask import render_template, session
+from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 
-from models import Application, Project
+from models import Application, Project, SystemOwner
 from utils.auth import login_required, roles_required
 from utils.workflow import APP_TYPES_BY_DEVTYPE
 
@@ -35,11 +36,32 @@ def home():
     pending_applications = pending_query.count()
 
     next_todos: list[str] = []
-    projects = (
-        Project.query.options(joinedload(Project.applications))
-        .order_by(Project.code.asc())
-        .all()
-    )
+
+    # ToDoは「自分が担当」または「自分が申請したプロジェクト」に絞る
+    owner_id = None
+    applicant_candidates = []
+    if user:
+        if user.get("is_system_owner"):
+            so = SystemOwner.query.filter_by(entra_id=(user.get("entra_id") or "").strip().lower()).first()
+            if so:
+                owner_id = so.id
+        name = (user.get("name") or "").strip()
+        email = (user.get("email") or "").strip()
+        if name:
+            applicant_candidates.append(name)
+        if email:
+            applicant_candidates.append(email)
+
+    project_query = Project.query.options(joinedload(Project.applications)).order_by(Project.code.asc())
+    filters = []
+    if owner_id:
+        filters.append(Project.system_owner_id == owner_id)
+    if applicant_candidates:
+        filters.append(Application.applicant.in_(applicant_candidates))
+    if filters:
+        project_query = project_query.outerjoin(Application).filter(or_(*filters)).distinct()
+
+    projects = project_query.all()
     for project in projects:
         sequence = APP_TYPES_BY_DEVTYPE.get(project.dev_type or "", [])
         if not sequence:

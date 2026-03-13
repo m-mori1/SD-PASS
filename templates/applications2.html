@@ -1,0 +1,203 @@
+﻿{% extends "base.html" %}
+
+{% block content %}
+<h1 style="margin:0 0 16px; font-size:22px; font-weight:600; color:#0b4f84; text-align:left;">申請一覧2（テスト）</h1>
+<p id="appListFeedback" class="hint"></p>
+<form method="get" id="filterForm" class="card applications-filter applications2-filter-card" style="margin-bottom:18px; font-size:13px;">
+  <div class="filter-row" style="align-items:center; gap:16px; flex-wrap:wrap;">
+    <div class="status-field" style="flex:0 0 10%; min-width:120px;">
+      <label>状態</label>
+      <select name="status" id="statusSelect">
+        <option value="">すべて</option>
+        {% for item in statuses %}
+          <option value="{{ item }}" {% if selected_status == item %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="status-field" style="flex:0 0 10%; min-width:120px;">
+      <label>プロジェクト</label>
+      <select name="project">
+        <option value="">すべて</option>
+        {% for project in projects %}
+          <option value="{{ project.code }}" {% if selected_project_code == project.code %}selected{% endif %}>
+            {{ project.code }}{% if project.name %} - {{ project.name }}{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="status-field" style="flex:0 0 10%; min-width:120px;">
+      <label style="font-size:12px; margin-bottom:4px;">システム担当者</label>
+      <select name="owner" id="ownerInput" style="width:100%; font-size:12px; padding:6px 8px;">
+        <option value="">すべて</option>
+        {% for o in system_owners %}
+          <option value="{{ o.id }}" {% if owner_filter_id == o.id %}selected{% endif %}>{{ o.name }}</option>
+        {% endfor %}
+        {% if owner_filter_name %}
+          <option value="{{ owner_filter_name }}" selected>{{ owner_filter_name }}</option>
+        {% endif %}
+      </select>
+    </div>
+    <div class="status-field" style="min-width:180px;">
+      <label style="display:block; margin:0 0 4px 0; font-weight:600; font-size:12px; white-space:nowrap;">進行中プロジェクトのみ</label>
+      <input type="hidden" name="exclude_completed" value="0">
+      <input type="checkbox" id="excludeCompleted" name="exclude_completed" value="1" {% if exclude_completed %}checked{% endif %}>
+    </div>
+    <div class="filter-buttons" style="display:flex; gap:6px; align-items:center; margin-left:auto;">
+      <button type="submit" class="btn secondary">絞り込む</button>
+      <a href="{{ url_for('applications.list_applications2') }}" class="btn secondary">クリア</a>
+      <a href="{{ url_for('applications.new_application') }}" class="btn">新規申請</a>
+    </div>
+  </div>
+</form>
+
+<div class="card applications2-table-card">
+  <div class="table-scroll">
+    <table class="table-nowrap" id="applicationsTable2">
+    <thead>
+      <tr>
+        <th class="col-actions" style="text-align:center;">承認者にslack</th>
+        <th class="col-status sortable" data-key="1" data-type="text" style="text-align:center;">状態</th>
+        <th class="col-approver sortable" data-key="2" data-type="text" style="text-align:center;">次承認者</th>
+        <th class="col-id sortable" data-key="3" data-type="text" style="text-align:center;">申請ID</th>
+        <th class="col-project sortable" data-key="4" data-type="text" style="text-align:center;">プロジェクトID</th>
+        <th class="col-doc sortable" data-key="5" data-type="text" style="text-align:center;">プロジェクト名</th>
+        <th class="col-type sortable" data-key="6" data-type="text" style="text-align:center;">申請種別</th>
+        <th class="col-applicant sortable" data-key="7" data-type="text" style="text-align:center;">担当者</th>
+        <th class="col-applicant sortable" data-key="8" data-type="text" style="text-align:center;">申請者</th>
+        <th class="col-date sortable" data-key="9" data-type="date" style="text-align:center;">申請日</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if applications %}
+        {% for app in applications %}
+          <tr>
+            <td class="col-actions" style="text-align:center;">
+              {% if app.next_approver and (app.next_approver | trim) %}
+                <button type="button" class="btn secondary js-push-next" data-request-id="{{ app.request_id }}">Push</button>
+              {% endif %}
+            </td>
+            <td class="col-status" style="text-align:center;">{{ app.status }}</td>
+            <td class="col-approver td-truncate" title="{{ app.next_approver or '' }}">{{ app.next_approver or '' }}</td>
+            <td class="col-id">
+              <a href="{{ url_for('applications.application_detail') }}?id={{ app.request_id }}">{{ app.request_id }}</a>
+            </td>
+            <td class="col-project td-truncate" title="{{ app.project.code if app.project else '' }}">{{ app.project.code if app.project else '' }}</td>
+            <td class="col-doc td-truncate" title="{{ app.project.name if app.project else app.doc_name }}">{{ app.project.name if app.project else app.doc_name }}</td>
+            <td class="col-type td-truncate" title="{{ app.app_type }}">{{ app.app_type }}</td>
+            <td class="col-applicant td-truncate" style="text-align:center;" title="{{ app.project.system_owner.name if app.project and app.project.system_owner else app.project.owner if app.project else '' }}">{{ app.project.system_owner.name if app.project and app.project.system_owner else app.project.owner if app.project else '' }}</td>
+            <td class="col-applicant td-truncate" title="{{ app.applicant }}">{{ app.applicant }}</td>
+            <td class="col-date cell-nowrap">{{ app.request_date.strftime('%Y-%m-%d') if app.request_date else '' }}</td>
+          </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="10" style="text-align:center; padding:14px; color:#6b7280;">表示できる申請がありません。</td>
+        </tr>
+      {% endif %}
+    </tbody>
+    </table>
+  </div>
+</div>
+
+<style>
+  .applications2-table-card .col-actions {
+    min-width: 88px;
+    width: 88px;
+  }
+  .applications2-table-card .btn {
+    padding: 5px 8px;
+    min-width: 56px;
+    font-size: 12px;
+  }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const filterForm = document.getElementById("filterForm");
+  const statusSelect = document.getElementById("statusSelect");
+  const excludeCompleted = document.getElementById("excludeCompleted");
+  const appTable = document.getElementById("applicationsTable2");
+  const appTbody = appTable ? appTable.querySelector("tbody") : null;
+  const appListFeedback = document.getElementById("appListFeedback");
+  let appSortKey = null;
+  let appSortDir = 1;
+
+  if (excludeCompleted && filterForm) {
+    excludeCompleted.addEventListener("change", () => filterForm.requestSubmit());
+  }
+  if (statusSelect && filterForm) {
+    statusSelect.addEventListener("change", () => filterForm.requestSubmit());
+  }
+
+  const getCellVal = (row, idx) => (row.children[idx]?.textContent || "").trim();
+  const parseDate = (val) => {
+    const t = Date.parse(val);
+    return Number.isNaN(t) ? 0 : t;
+  };
+
+  const sortAppTable = (idx, type) => {
+    if (!appTbody) return;
+    appSortDir = appSortKey === idx ? -appSortDir : 1;
+    appSortKey = idx;
+    const rows = Array.from(appTbody.querySelectorAll("tr"));
+    rows.sort((a, b) => {
+      const va = getCellVal(a, idx);
+      const vb = getCellVal(b, idx);
+      if (type === "date") {
+        return (parseDate(va) - parseDate(vb)) * appSortDir;
+      }
+      return va.localeCompare(vb, "ja") * appSortDir;
+    });
+    rows.forEach((r) => appTbody.appendChild(r));
+  };
+
+  if (appTable) {
+    appTable.querySelectorAll("th.sortable").forEach((th) => {
+      th.style.cursor = "pointer";
+      th.addEventListener("click", () => {
+        const idx = Number(th.dataset.key || 0);
+        const type = th.dataset.type || "text";
+        sortAppTable(idx, type);
+      });
+    });
+  }
+
+  const pushUrlTemplate = "{{ url_for('applications.api_push_next_approver', request_id='__REQUEST_ID__') }}";
+
+  document.querySelectorAll(".js-push-next").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const requestId = button.dataset.requestId;
+      if (!requestId) return;
+      if (!window.confirm(`次承認者へDMを送信します。\n申請ID: ${requestId}`)) {
+        return;
+      }
+      const original = button.textContent;
+      button.disabled = true;
+      button.textContent = "送信中...";
+      try {
+        const res = await fetch(pushUrlTemplate.replace("__REQUEST_ID__", encodeURIComponent(requestId)), {
+          method: "POST",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.message || "Push通知に失敗しました。");
+        }
+        if (appListFeedback) {
+          appListFeedback.textContent = data.message || "Push通知を送信しました。";
+          appListFeedback.style.color = "#166534";
+        }
+      } catch (err) {
+        if (appListFeedback) {
+          appListFeedback.textContent = err.message || "Push通知に失敗しました。";
+          appListFeedback.style.color = "#b91c1c";
+        }
+      } finally {
+        button.disabled = false;
+        button.textContent = original;
+      }
+    });
+  });
+</script>
+{% endblock %}

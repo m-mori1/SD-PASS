@@ -16,8 +16,8 @@
       <tr>
         <th style="width:80px;">部門コード</th>
         <th style="width:100px;">部門名</th>
-        <th style="width:120px;">グループ長</th>
-        <th style="width:120px;">部門長</th>
+        <th style="width:120px;">GM（グループ長）</th>
+        <th style="width:120px;">DM（部門長）</th>
       </tr>
     </thead>
     <tbody>
@@ -26,8 +26,8 @@
           <tr>
             <td class="cell-nowrap">{{ dept.code }}</td>
             <td class="td-truncate-narrow" title="{{ dept.name }}">{{ dept.name }}</td>
-            <td class="td-truncate" title="{{ dept.group_manager }}">{{ dept.group_manager }}</td>
             <td class="td-truncate" title="{{ dept.div_manager }}">{{ dept.div_manager }}</td>
+            <td class="td-truncate" title="{{ dept.group_manager }}">{{ dept.group_manager }}</td>
           </tr>
         {% endfor %}
       {% else %}

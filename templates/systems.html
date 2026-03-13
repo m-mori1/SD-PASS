@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% set can_edit = can_edit or false %}
+
+<h1 class="page-title" style="margin:0 0 12px 0;">システムマスタ</h1>
+<p class="hint" id="systemsFeedback" style="margin:0 0 12px 0;">システムの追加・編集ができます（削除不可）。</p>
+
+<div class="card" style="margin-bottom:16px;">
+  <div style="display:flex; gap:16px; flex-wrap:wrap;">
+    <div style="flex:1 1 320px; min-width:300px;">
+      <h2 style="margin:0 0 8px 0; font-size:16px; color:#0b4f84;">一覧</h2>
+      <div style="overflow-x:auto;">
+        <table id="systemsTable" class="table-nowrap">
+          <thead>
+            <tr>
+              <th style="width:80px;">ID</th>
+              <th style="width:200px;">Name</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div style="flex:1 1 320px; min-width:300px;">
+      <h2 style="margin:0 0 8px 0; font-size:16px; color:#0b4f84;">{{ can_edit and '追加 / 編集' or '詳細' }}</h2>
+      <form id="systemForm" class="form-stack" autocomplete="off">
+        <input type="hidden" id="systemId">
+        <div class="form-field">
+          <label for="systemName">Name <span style="color:#dc2626;">*</span></label>
+          <input type="text" id="systemName" required {{ '' if can_edit else 'readonly' }}>
+        </div>
+        <div class="form-field">
+          <label for="systemDescription">Description</label>
+          <textarea id="systemDescription" rows="3" {{ '' if can_edit else 'readonly' }}></textarea>
+        </div>
+        {% if can_edit %}
+        <div class="actions" style="gap:8px;">
+          <button type="submit" class="btn" id="saveBtn">保存</button>
+          <button type="button" class="btn secondary" id="resetBtn">クリア</button>
+        </div>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const systemsApi = "{{ url_for('masters.api_list_systems') }}";
+  const createApi = "{{ url_for('masters.api_create_system') }}";
+  // プレースホルダを後置換するため、ダミーID 0 で生成し末尾の /0 を置換
+  const updateApiTemplate = "{{ url_for('masters.api_update_system', system_id=0) }}".replace(/\/0$/, "/__ID__");
+  const canEdit = {{ 'true' if can_edit else 'false' }};
+
+  const feedback = document.getElementById("systemsFeedback");
+  const tbody = document.querySelector("#systemsTable tbody");
+  const form = document.getElementById("systemForm");
+  const idInput = document.getElementById("systemId");
+  const nameInput = document.getElementById("systemName");
+  const descInput = document.getElementById("systemDescription");
+  const resetBtn = document.getElementById("resetBtn");
+
+  const showMessage = (msg, isError=false) => {
+    feedback.textContent = msg;
+    feedback.style.color = isError ? "#dc2626" : "#6b7280";
+  };
+
+  const fetchJson = async (url, options) => {
+    const res = await fetch(url, options);
+    if (!res.ok) {
+      let msg = res.statusText;
+      try {
+        const data = await res.json();
+        msg = data.message || msg;
+      } catch (_) {}
+      throw new Error(msg || "通信エラーが発生しました");
+    }
+    return res.status === 204 ? null : res.json();
+  };
+
+    const renderSystems = (items) => {
+      tbody.innerHTML = "";
+      if (!items.length) {
+        const row = document.createElement("tr");
+        row.innerHTML = '<td colspan="3" style="text-align:center; padding:10px; color:#6b7280;">登録がありません</td>';
+        tbody.appendChild(row);
+        return;
+      }
+    items.forEach((item) => {
+      const row = document.createElement("tr");
+      row.dataset.id = item.id;
+      row.dataset.name = item.name || "";
+      row.dataset.description = item.description || "";
+      row.innerHTML = `
+        <td><a href="#" data-action="edit" data-id="${item.id}" style="color:#0b4f84; text-decoration:underline;">${item.id}</a></td>
+        <td class="td-truncate" title="${item.name || ''}">${item.name || ''}</td>
+        <td class="td-truncate" title="${item.description || ''}">${item.description || ''}</td>
+      `;
+      tbody.appendChild(row);
+    });
+  };
+
+  const loadSystems = async () => {
+    try {
+      const items = await fetchJson(systemsApi);
+      renderSystems(items);
+      showMessage(`システム ${items.length} 件を表示しています。`);
+    } catch (err) {
+      showMessage(err.message, true);
+    }
+  };
+
+  const resetForm = () => {
+    idInput.value = "";
+    nameInput.value = "";
+    descInput.value = "";
+  };
+
+  if (canEdit && form) {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = nameInput.value.trim();
+      const description = descInput.value.trim();
+      if (!name) {
+        showMessage("Nameは必須です。", true);
+        return;
+      }
+      const payload = JSON.stringify({ name, description });
+      const isUpdate = !!idInput.value;
+      const url = isUpdate
+        ? updateApiTemplate.replace("__ID__", encodeURIComponent(idInput.value))
+        : createApi;
+      const method = isUpdate ? "PUT" : "POST";
+      try {
+        await fetchJson(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+        });
+        showMessage(isUpdate ? "更新しました。" : "追加しました。");
+        resetForm();
+        loadSystems();
+      } catch (err) {
+        showMessage(err.message, true);
+      }
+    });
+
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        resetForm();
+        showMessage("入力をクリアしました。");
+      });
+    }
+  }
+
+  tbody.addEventListener("click", (e) => {
+    const link = e.target.closest("[data-action='edit']");
+    const row = e.target.closest("tr");
+    if (!row || !row.dataset.id) return;
+    if (link) e.preventDefault();
+    idInput.value = row.dataset.id;
+    nameInput.value = row.dataset.name || "";
+    descInput.value = row.dataset.description || "";
+    showMessage(`選択中: ID ${row.dataset.id}`);
+  });
+
+  document.addEventListener("DOMContentLoaded", loadSystems);
+</script>
+{% endblock %}

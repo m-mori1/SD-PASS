@@ -6,6 +6,7 @@
   <p class="hint" id="detailFeedback" style="margin:0; font-size:14px; color:#6b7280;">申請内容と承認履歴を確認できます。</p>
 </div>
 
+
 {% if can_edit %}
 <div class="actions" style="justify-content:flex-end; margin-bottom:8px;">
   <a class="btn" href="{{ url_for('applications.edit_application', request_id=application.request_id) }}">申請を編集</a>
@@ -15,8 +16,9 @@
 {% if can_approve %}
 <div class="card" style="padding:12px; margin-bottom:12px;">
   <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
-    <span class="hint" style="margin:0; font-size:14px; color:#1f2937;">承認待ちの申請です。対応を選択してください。</span>
-    <div class="actions" style="gap:8px; margin:0;">
+    <span class="hint" style="margin:0; font-size:14px; color:#1f2937;">申請内容を確認のうえ、必要な処理を選択してください。</span>
+    <div class="actions" style="gap:8px; margin:0; flex-wrap:wrap; align-items:center;">
+      <input id="actionComment" type="text" placeholder="コメント（差戻し、却下時は必須）" style="min-width:220px; padding:8px; font-size:14px;">
       <button class="btn" id="approveBtn">承認</button>
       <button class="btn secondary" id="remandBtn">差戻し</button>
       <button class="btn secondary danger" id="rejectBtn">却下</button>
@@ -49,7 +51,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="hint" style="margin:6px 0 0 0;">添付ファイルは登録されていません。</p>
+        <p class="hint" style="margin:6px 0 0 0;">添付ファイルはありません。</p>
       {% endif %}
     </div>
   </div>
@@ -77,45 +79,54 @@
 {% endif %}
 
 <div class="card detail-card">
+  <h2 style="margin:0 0 10px 0; font-size:18px; color:#0b4f84;">承認ルート</h2>
+  {% if workflow_entry_template %}
+    <div class="flow-steps">
+      {% for entry in workflow_entry_template %}
+        <div class="flow-step-card">
+          <div class="flow-step-dept">{{ entry.dept_label }}</div>
+          <div class="flow-step-role">{{ entry.role_label }}</div>
+          <div class="flow-step-name">{{ entry.approver }}</div>
+        </div>
+        {% if not loop.last %}
+          <div class="flow-arrow" aria-hidden="true">→</div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="hint" style="margin:0;">承認ルートの情報はありません。</p>
+  {% endif %}
+</div>
+
+<div class="card detail-card">
   <div class="actions" style="justify-content: space-between; margin-bottom: 8px;">
     <h2 style="margin:0; font-size:18px; color:#0b4f84;">承認履歴</h2>
   </div>
   <table id="auditTable" class="table-nowrap">
     <thead>
       <tr>
-        <th style="width:170px;">日時</th>
-        <th style="width:140px;">部門</th>
-        <th style="width:120px;">役職</th>
-        <th style="width:160px;">アクション</th>
-        <th style="width:170px;">承認者</th>
-        <th>備考</th>
+        <th style="width:90px;">部門</th>
+        <th style="width:80px;">役職</th>
+        <th style="width:120px;">承認者</th>
+        <th style="width:120px;">アクション</th>
+        <th style="width:180px;">日時</th>
+        <th style="width:320px;">コメント</th>
       </tr>
     </thead>
     <tbody>
       {% if application.audit_events %}
-        {% for event in application.audit_events %}
-          {% set raw_note = event.note or '' %}
-          {% if '|||' in raw_note %}
-            {% set note_parts = raw_note.split('|||') %}
-            {% set dept_label = note_parts[0] if note_parts|length > 0 else '-' %}
-            {% set role_label = note_parts[1] if note_parts|length > 1 else '' %}
-            {% set remark = note_parts[2] if note_parts|length > 2 else '' %}
-          {% else %}
-            {% set dept_label = '-' %}
-            {% set role_label = '' %}
-            {% set remark = raw_note %}
-          {% endif %}
-          <tr>
-            <td>{{ (event.timestamp + timedelta(hours=9)).strftime('%Y-%m-%d %H:%M:%S') }}</td>
-            <td>{{ dept_label or '-' }}</td>
-            <td>{{ role_label or '' }}</td>
-            <td>{{ event.action }}</td>
-            <td>{{ event.actor or '' }}</td>
-            <td class="td-truncate" title="{{ remark or '' }}">{{ remark or '' }}</td>
-          </tr>
-        {% endfor %}
+      {% for item in audit_items %}
+        <tr>
+          <td>{{ item.dept_label }}</td>
+          <td>{{ item.role_label }}</td>
+          <td>{{ item.actor }}</td>
+          <td>{{ item.action }}</td>
+          <td>{{ (item.timestamp + timedelta(hours=9)).strftime('%Y-%m-%d %H:%M:%S') if item.timestamp else '' }}</td>
+          <td class="td-truncate" style="max-width:320px; white-space:normal; word-break:break-all; overflow:auto;" title="{{ item.remark }}">{{ item.remark }}</td>
+        </tr>
+      {% endfor %}
       {% else %}
-        <tr><td colspan="6" style="text-align:center; padding:12px; color:#6b7280;">承認履歴はありません。</td></tr>
+        <tr><td colspan="6" style="text-align:center; padding:12px; color:#6b7280;">承認履歴がありません。</td></tr>
       {% endif %}
     </tbody>
   </table>
@@ -130,6 +141,12 @@
     const remandUrl = "{{ url_for('approvals.api_remand', request_id=application.request_id) }}";
     const rejectUrl = "{{ url_for('approvals.api_reject', request_id=application.request_id) }}";
     const feedback = document.getElementById("detailFeedback");
+    const commentInput = document.getElementById("actionComment");
+    const buttons = [
+      document.getElementById("approveBtn"),
+      document.getElementById("remandBtn"),
+      document.getElementById("rejectBtn"),
+    ];
 
     const showMsg = (msg, isError=false) => {
       feedback.textContent = msg;
@@ -138,17 +155,40 @@
       feedback.style.color = isError ? "#b91c1c" : "#0b4f84";
     };
 
-    const postAction = async (url, okMessage) => {
+    const setLoading = (btn, loading) => {
+      if (!btn) return;
+      btn.disabled = loading;
+      if (loading) {
+        btn.dataset.originalText = btn.innerText;
+        btn.innerText = "処理中...";
+      } else {
+        btn.innerText = btn.dataset.originalText || btn.innerText;
+      }
+    };
+
+    const postAction = async (url, okMessage, btn) => {
+      if (!btn || btn.dataset.loading === "1") return;
+      btn.dataset.loading = "1";
+      buttons.forEach(b => setLoading(b, true));
       try {
-        const res = await fetch(url, { method: "POST" });
+        const comment = (commentInput?.value || "").trim();
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ comment })
+        });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data.message || res.statusText);
         }
         showMsg(okMessage);
-        setTimeout(() => location.reload(), 400);
+        setTimeout(() => { window.location.href = "{{ url_for('approvals.pending') }}"; }, 400);
       } catch (err) {
-        showMsg(err.message || "操作に失敗しました。", true);
+        showMsg(err.message || "処理に失敗しました。", true);
+      } finally {
+        buttons.forEach(b => {
+          if (b) { b.dataset.loading = "0"; setLoading(b, false); }
+        });
       }
     };
 
@@ -156,9 +196,9 @@
     const remandBtn = document.getElementById("remandBtn");
     const rejectBtn = document.getElementById("rejectBtn");
 
-    if (approveBtn) approveBtn.addEventListener("click", () => postAction(approveUrl, "承認しました。"));
-    if (remandBtn) remandBtn.addEventListener("click", () => postAction(remandUrl, "差戻しました。"));
-    if (rejectBtn) rejectBtn.addEventListener("click", () => postAction(rejectUrl, "却下しました。"));
+    if (approveBtn) approveBtn.addEventListener("click", () => postAction(approveUrl, "承認しました", approveBtn));
+    if (remandBtn) remandBtn.addEventListener("click", () => postAction(remandUrl, "差戻しました", remandBtn));
+    if (rejectBtn) rejectBtn.addEventListener("click", () => postAction(rejectUrl, "却下しました", rejectBtn));
   })();
 </script>
 {% endif %}

@@ -32,7 +32,7 @@
         <option value="">未選択</option>
       </select>
     </div>
-    <div style="display:none;">
+    <div>
       <label for="fieldSystem">システム</label>
       <select id="fieldSystem">
         <option value="">未選択</option>
@@ -43,7 +43,7 @@
       <div style="display:flex; gap:8px; align-items:flex-start;">
         <select id="fieldDepartments" multiple size="6" disabled></select>
       </div>
-      <div class="help">編集不可です。必要があれば新規作成で登録してください。</div>
+      <div class="help">編集不可です。変更があれば新規作成で登録してください。</div>
     </div>
     <div class="project-span">
       <label for="fieldDescription">概要</label>
@@ -75,6 +75,7 @@ const departmentsSelect = document.getElementById("fieldDepartments");
 let departments = [];
 let owners = [];
 let systems = [];
+let currentProject = null;
 
 const setFeedback = (message, isError = false) => {
   feedback.textContent = message;
@@ -100,12 +101,28 @@ const departmentLabel = (dept) => {
 };
 
 const populateMasterSelects = () => {
+  const ownerOptions = [...owners];
+  if (currentProject?.systemOwnerId && !ownerOptions.some((o) => o.id === currentProject.systemOwnerId)) {
+    ownerOptions.push({
+      id: currentProject.systemOwnerId,
+      name: currentProject.systemOwnerName || `ID:${currentProject.systemOwnerId}`,
+    });
+  }
+
+  const systemOptions = [...systems];
+  if (currentProject?.systemId && !systemOptions.some((s) => s.id === currentProject.systemId)) {
+    systemOptions.push({
+      id: currentProject.systemId,
+      name: currentProject.systemName || `ID:${currentProject.systemId}`,
+    });
+  }
+
   ownerSelect.innerHTML = ['<option value="">未選択</option>']
-    .concat(owners.map((owner) => `<option value="${owner.id}">${owner.name}</option>`))
+    .concat(ownerOptions.map((owner) => `<option value="${owner.id}">${owner.name}</option>`))
     .join("");
 
   systemSelect.innerHTML = ['<option value="">未選択</option>']
-    .concat(systems.map((s) => `<option value="${s.id}">${s.name}</option>`))
+    .concat(systemOptions.map((s) => `<option value="${s.id}">${s.name}</option>`))
     .join("");
 
   departmentsSelect.innerHTML = departments
@@ -139,6 +156,8 @@ const loadProject = async () => {
   const detailApi = projectApiTemplate.replace("__CODE__", encodeURIComponent(projectCode));
   try {
     const project = await fetchJson(detailApi);
+    currentProject = project;
+    populateMasterSelects();
     populateForm(project);
     setFeedback("プロジェクト情報を読み込みました。");
   } catch (error) {
@@ -200,7 +219,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     departments = filterDepartments(deptList);
     owners = ownerList || [];
     systems = systemList || [];
-    populateMasterSelects();
     await loadProject();
   } catch (error) {
     setFeedback(error.message, true);
